@@ -1,0 +1,2613 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Gerência de Arquivos e Fluxo de E/S Móvel — IFPI</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome para ícones técnicos e de sistema -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts: Inter e JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            blueprint: {
+              950: '#070d19',
+              900: '#0b1324',
+              850: '#101b33',
+              800: '#162442',
+              700: '#1e325c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Variáveis de Tema (Claro e Escuro) */
+    :root {
+      --bg-page: #f8fafc;
+      --grid-line: rgba(148, 163, 184, 0.22);
+      --radial-glow: rgba(16, 185, 129, 0.08);
+      --text-main: #0f172a;
+      --scroll-track: #f1f5f9;
+      --scroll-thumb: #cbd5e1;
+    }
+
+    html.dark {
+      --bg-page: #070d19;
+      --grid-line: rgba(30, 58, 138, 0.16);
+      --radial-glow: rgba(16, 185, 129, 0.09);
+      --text-main: #e2e8f0;
+      --scroll-track: #0b1324;
+      --scroll-thumb: #1e325c;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+        radial-gradient(circle at 50% 0%, var(--radial-glow), transparent 60%);
+      background-size: 28px 28px, 28px 28px, 100% 100%;
+      color: var(--text-main);
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Scrollbar customizada */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--scroll-track);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #10b981;
+    }
+
+    /* Animação do pacote de E/S descendo entre camadas */
+    @keyframes pulseGlowEmerald {
+      0%, 100% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), inset 0 0 8px rgba(16, 185, 129, 0.12); }
+      50% { box-shadow: 0 0 24px rgba(16, 185, 129, 0.65), inset 0 0 14px rgba(16, 185, 129, 0.2); }
+    }
+
+    @keyframes pulseGlowSky {
+      0%, 100% { box-shadow: 0 0 12px rgba(56, 189, 248, 0.35), inset 0 0 8px rgba(56, 189, 248, 0.12); }
+      50% { box-shadow: 0 0 24px rgba(56, 189, 248, 0.65), inset 0 0 14px rgba(56, 189, 248, 0.2); }
+    }
+
+    @keyframes pulseGlowRed {
+      0%, 100% { box-shadow: 0 0 14px rgba(244, 63, 94, 0.4), inset 0 0 10px rgba(244, 63, 94, 0.15); }
+      50% { box-shadow: 0 0 28px rgba(244, 63, 94, 0.8), inset 0 0 16px rgba(244, 63, 94, 0.25); }
+    }
+
+    @keyframes flowDown {
+      0% { transform: translateY(-4px); opacity: 0.4; }
+      50% { transform: translateY(4px); opacity: 1; }
+      100% { transform: translateY(-4px); opacity: 0.4; }
+    }
+
+    .layer-active-android {
+      border-color: #10b981 !important;
+      animation: pulseGlowEmerald 2s infinite;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(16, 185, 129, 0.04)) !important;
+    }
+
+    .layer-active-ios {
+      border-color: #0284c7 !important;
+      animation: pulseGlowSky 2s infinite;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(56, 189, 248, 0.04)) !important;
+    }
+
+    .layer-blocked {
+      border-color: #f43f5e !important;
+      animation: pulseGlowRed 1.5s infinite;
+      background: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(244, 63, 94, 0.05)) !important;
+    }
+
+    .arrow-flowing {
+      animation: flowDown 0.9s infinite ease-in-out;
+    }
+
+    .flash-block {
+      transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .flash-block:hover {
+      transform: translateY(-2px) scale(1.05);
+      z-index: 10;
+    }
+
+    /* Termos interativos com sublinhado pontilhado para hover tooltip */
+    .glossary-term {
+      border-bottom: 1.5px dotted #10b981;
+      cursor: help;
+      font-weight: 600;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      border-radius: 2px;
+      padding: 0 2px;
+    }
+    .glossary-term:hover {
+      background-color: rgba(16, 185, 129, 0.16);
+    }
+
+    /* Tooltip Flutuante Inteligente */
+    #smartTooltip {
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-700 dark:selection:text-emerald-200">
+
+  <!-- TOOLTIP FLUTUANTE INTELIGENTE (HOVER POPOVER) -->
+  <div id="smartTooltip" role="tooltip"
+    class="fixed z-[100] pointer-events-none opacity-0 transform scale-95 max-w-xs sm:max-w-sm rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 shadow-2xl backdrop-blur-md p-3.5 text-xs">
+    <div class="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 mb-2">
+      <div>
+        <span id="ttBadge" class="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 mb-1">
+          COMPONENTE
+        </span>
+        <h4 id="ttTitle" class="font-bold text-sm text-slate-900 dark:text-white leading-snug">Título do Termo</h4>
+        <p id="ttFullName" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Nome por extenso</p>
+      </div>
+    </div>
+    <p id="ttDesc" class="text-slate-600 dark:text-slate-300 leading-relaxed mb-2">Descrição técnica...</p>
+    <div id="ttStateBox" class="hidden mb-2 p-2 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-sky-300"></div>
+    <div class="flex items-start gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-2">
+      <i class="fa-solid fa-lightbulb mt-0.5 text-amber-500"></i>
+      <span id="ttTip">Dica de estudo...</span>
+    </div>
+  </div>
+
+  <!-- MODAL DE APRESENTAÇÃO DETALHADA DE COMPONENTE (SLIDE INTERATIVO) -->
+  <div id="componentModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-blueprint-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <!-- Header do Modal -->
+      <div class="px-6 py-4 bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="modalCompIcon" class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 text-lg">
+            <i class="fa-solid fa-layer-group"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="modalCompStep" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                COMPONENTE 1 / 8
+              </span>
+              <span id="modalCompLayer" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Camada Lógica</span>
+            </div>
+            <h3 id="modalCompTitle" class="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">Nome do Componente</h3>
+          </div>
+        </div>
+        <button onclick="closeComponentModal()" class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 transition flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Corpo do Modal -->
+      <div class="p-6 overflow-y-auto space-y-4 text-sm">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
+              <i class="fa-solid fa-microchip"></i> Papel Técnico no Fluxo de E/S
+            </h4>
+            <p id="modalCompRole" class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+          </div>
+          <div class="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 mb-1.5 flex items-center gap-1.5">
+              <i class="fa-solid fa-lightbulb"></i> Analogia Prática do Cotidiano
+            </h4>
+            <p id="modalCompAnalogy" class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Diagrama Esquemático Visual -->
+        <div class="p-4 rounded-2xl bg-slate-900 text-slate-100 border border-slate-700 font-mono text-xs overflow-x-auto">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
+            <span><i class="fa-solid fa-diagram-next text-sky-400 mr-1"></i> Diagrama Esquemático & Fluxo Interno</span>
+            <span class="text-emerald-400">IFPI • LIC.1913</span>
+          </div>
+          <pre id="modalCompDiagram" class="leading-relaxed text-emerald-300 whitespace-pre"></pre>
+        </div>
+
+        <!-- Comparação Android vs iOS neste componente -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60">
+            <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-1 flex items-center gap-1.5">
+              <i class="fa-brands fa-android"></i> Implementação no Android
+            </div>
+            <p id="modalCompAndroid" class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60">
+            <div class="text-xs font-bold text-sky-700 dark:text-sky-300 mb-1 flex items-center gap-1.5">
+              <i class="fa-brands fa-apple"></i> Implementação no iOS (iPhone)
+            </div>
+            <p id="modalCompIos" class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rodapé do Modal (Navegação Tour + Testar no Simulador) -->
+      <div class="px-6 py-4 bg-slate-100 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button onclick="navigateModalComponent(-1)" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            <i class="fa-solid fa-chevron-left mr-1"></i> Anterior
+          </button>
+          <button onclick="navigateModalComponent(1)" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+            Próximo <i class="fa-solid fa-chevron-right ml-1"></i>
+          </button>
+        </div>
+
+        <button id="modalTestSimBtn" onclick="testCurrentComponentInSimulator()"
+          class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-lg transition flex items-center gap-2">
+          <i class="fa-solid fa-flask-vial"></i>
+          <span>Testar este componente no Simulador</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL / GAVETA RÁPIDA DO DICIONÁRIO (ACESSÍVEL DE QUALQUER TELA) -->
+  <div id="quickDictModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-blueprint-900 border border-slate-200 dark:border-slate-700 rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="px-6 py-4 bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-600 dark:text-sky-400">
+            <i class="fa-solid fa-book-bookmark text-lg"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Dicionário Rápido & Nomenclatura Técnica</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Consulta instantânea de termos, siglas e syscalls de Sistemas Operacionais Móveis</p>
+          </div>
+        </div>
+        <button onclick="toggleQuickDictionary(false)" class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-500 hover:text-white text-slate-600 dark:text-slate-300 transition flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="quickDictSearch" oninput="renderDictionary('quick')" placeholder="Buscar sigla, termo ou conceito (ex: VFS, CoW, TRIM, UID, EACCES)..."
+              class="w-full pl-9 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500" />
+          </div>
+          <select id="quickDictCategory" onchange="renderDictionary('quick')"
+            class="px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200">
+            <option value="ALL">Todas as Categorias (27 termos)</option>
+            <option value="Camadas do SO">Camadas do SO</option>
+            <option value="Sistemas de Arquivos">Sistemas de Arquivos</option>
+            <option value="Segurança & Isolamento">Segurança & Isolamento</option>
+            <option value="Hardware Flash">Hardware Flash</option>
+            <option value="Syscalls & Erros">Syscalls & Erros</option>
+          </select>
+        </div>
+        <div id="quickDictGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast / Notificação Flutuante (Substitui alert()) -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Cabeçalho Institucional & Navegação -->
+  <header class="border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-blueprint-950/90 backdrop-blur-md sticky top-0 z-40 transition-colors">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Identidade do Projeto -->
+      <div class="flex items-center gap-3">
+        <div id="osLogoBadge" class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/20 to-sky-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-md">
+          <i class="fa-solid fa-microchip text-xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm sm:text-base lg:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Gerência de Arquivos & Fluxo de E/S Móvel
+            </h1>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+              IFPI • LIC.1913
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
+            Passe o mouse sobre qualquer componente para ver explicações • Explore a Arquitetura e o Dicionário Técnico
+          </p>
+        </div>
+      </div>
+
+      <!-- Abas de Navegação + Botões de Tour, Dicionário Rápido e Tema Claro/Escuro -->
+      <div class="flex flex-wrap items-center gap-2">
+        <nav class="flex items-center gap-1 bg-slate-100 dark:bg-slate-900/90 p-1 rounded-xl border border-slate-200 dark:border-slate-800">
+          <button onclick="switchTab('simulador')" id="tabBtnSimulador"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow">
+            <i class="fa-solid fa-diagram-project"></i>
+            <span>Simulador E/S</span>
+          </button>
+          <button onclick="switchTab('componentes')" id="tabBtnComponentes"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800">
+            <i class="fa-solid fa-cubes"></i>
+            <span>Componentes & Arquitetura</span>
+          </button>
+          <button onclick="switchTab('dicionario')" id="tabBtnDicionario"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800">
+            <i class="fa-solid fa-book"></i>
+            <span>Dicionário</span>
+          </button>
+          <button onclick="switchTab('comparativo')" id="tabBtnComparativo"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800">
+            <i class="fa-solid fa-scale-balanced"></i>
+            <span>Comparativo & Quiz</span>
+          </button>
+        </nav>
+
+        <!-- Botão Apresentação Guiada (Tour) -->
+        <button onclick="openComponentModal(0)" title="Iniciar Apresentação Guiada passo a passo dos 8 componentes"
+          class="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-700 dark:text-sky-300 text-xs font-bold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-person-chalkboard"></i>
+          <span class="hidden md:inline">Tour Guiado</span>
+        </button>
+
+        <!-- Botão Dicionário Rápido Modal -->
+        <button onclick="toggleQuickDictionary(true)" title="Abrir consulta rápida de termos e siglas"
+          class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition flex items-center gap-1.5">
+          <i class="fa-solid fa-magnifying-glass text-emerald-600 dark:text-emerald-400"></i>
+          <span class="hidden xl:inline">Glossário</span>
+        </button>
+
+        <!-- Botão Alternância Tema Claro / Escuro -->
+        <button id="themeToggleBtn" onclick="toggleTheme()"
+          class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 border border-slate-700 dark:border-slate-300 text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+          <i id="themeIcon" class="fa-solid fa-sun text-amber-400"></i>
+          <span id="themeLabel">Tema Claro</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================================================================== -->
+  <!-- ABA 1: SIMULADOR INTERATIVO DE FLUXO DE E/S                              -->
+  <!-- ======================================================================== -->
+  <main id="viewSimulador" class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- COLUNA ESQUERDA (3 cols): PAINEL DE CONTROLE DA SIMULAÇÃO -->
+    <section class="lg:col-span-3 flex flex-col gap-4">
+      <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl backdrop-blur-sm transition-colors">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-4">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-emerald-600 dark:text-emerald-400"></i>
+            Parâmetros da Simulação
+          </h2>
+          <button onclick="resetSystem()"
+            data-tt-badge="CONTROLE" data-tt-title="Restaurar Estado Inicial" data-tt-full="Reset do Sistema de Arquivos e Memória"
+            data-tt-desc="Reinicia a tabela de I-nodes, restaura os 24 blocos da Memória Flash e limpa o buffer de logs do Kernel."
+            data-tt-tip="Use após testar disco cheio ou exclusões em massa."
+            class="smart-hover text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition flex items-center gap-1">
+            <i class="fa-solid fa-rotate-left"></i> Reset
+          </button>
+        </div>
+
+        <!-- 1. Seletor de Sistema Operacional -->
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+            1. Sistema Operacional Móvel
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnOSAndroid" onclick="selectOS('android')"
+              data-tt-badge="SISTEMA OPERACIONAL" data-tt-title="Android (Kernel Linux)" data-tt-full="Arquitetura Unix-like com Isolamento por UID"
+              data-tt-desc="Baseado no Kernel Linux modificado para mobilidade. Atribui um UID (User ID) exclusivo para cada aplicativo instalado, isolando seus diretórios privados."
+              data-tt-tip="Suporta nativamente F2FS e EXT4 no armazenamento interno."
+              class="smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-emerald-500/15 border-emerald-500 text-slate-900 dark:text-white shadow-sm">
+              <div class="flex items-center justify-between">
+                <i class="fa-brands fa-android text-lg text-emerald-600 dark:text-emerald-400"></i>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Linux</span>
+              </div>
+              <span class="text-xs font-bold">Android</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400">Isolamento UID</span>
+            </button>
+
+            <button type="button" id="btnOSiOS" onclick="selectOS('ios')"
+              data-tt-badge="SISTEMA OPERACIONAL" data-tt-title="iOS (Kernel XNU / Darwin)" data-tt-full="Arquitetura Mach + BSD com Sandbox e OS Broker"
+              data-tt-desc="Utiliza confinamento rigoroso (Sandbox) por aplicativo. Qualquer acesso externo exige Entitlements validados pelo intermediário OS Broker."
+              data-tt-tip="Utiliza exclusivamente o sistema de arquivos APFS com Copy-on-Write."
+              class="smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700">
+              <div class="flex items-center justify-between">
+                <i class="fa-brands fa-apple text-lg text-sky-600 dark:text-sky-400"></i>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-700 dark:text-sky-300">XNU</span>
+              </div>
+              <span class="text-xs font-bold">iOS (iPhone)</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400">Sandbox/Broker</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. Seletor de Sistema de Arquivos -->
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+            2. Sistema de Arquivos (FS)
+          </label>
+          <div id="fsSelectorContainer" class="grid grid-cols-2 gap-2">
+            <!-- Preenchido via JS conforme OS -->
+          </div>
+          <p id="fsDescriptionHint" class="mt-2 text-[11px] text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-950/70 p-2 rounded-lg border border-slate-200 dark:border-slate-800/80 leading-relaxed">
+            F2FS: Otimizado para memória Flash (Log-Structured / CoW), reduz desgaste e melhora E/S aleatória.
+          </p>
+        </div>
+
+        <!-- 3. Seletor de Processo / App de Origem -->
+        <div class="mb-4">
+          <label for="selectApp" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+            3. Processo / App de Origem
+          </label>
+          <select id="selectApp" onchange="updateAppBadge()"
+            data-tt-badge="ESPAÇO DE USUÁRIO" data-tt-title="Processo Solicitante" data-tt-full="Aplicação em User Space com Credencial Única"
+            data-tt-desc="Define qual aplicativo está disparando a chamada de sistema (syscall). Apps maliciosos ou sem permissão são barrados pelo Kernel."
+            data-tt-tip="Experimente selecionar o 'App Malicioso' para ver o bloqueio EACCES na Camada 2!"
+            class="smart-hover w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-emerald-500 transition">
+            <option value="camera">📷 App Câmera (UID 10015 / Entitlement: Fotos)</option>
+            <option value="browser">🌐 Navegador Web (UID 10022 / Entitlement: Downloads)</option>
+            <option value="malicious">⚠️ App Malicioso / Sem Permissão (UID 10099 / Não Autorizado)</option>
+          </select>
+          <div id="appContextCard" class="mt-2 p-2.5 rounded-xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-[11px] flex items-center justify-between">
+            <span class="text-slate-500 dark:text-slate-400">Credencial Kernel:</span>
+            <span id="appCredentialTag" class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">UID 10015 (Isolado)</span>
+          </div>
+        </div>
+
+        <!-- 4. Seletor de Operação de E/S -->
+        <div class="mb-4">
+          <label for="selectAction" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+            4. Operação / Syscall de E/S
+          </label>
+          <select id="selectAction" onchange="onActionChange()"
+            data-tt-badge="CHAMADA DE SISTEMA" data-tt-title="Operação de Entrada/Saída (E/S)" data-tt-full="Syscalls POSIX / Darwin de Gerência de Arquivos"
+            data-tt-desc="Simula operações reais de criação, leitura cruzada não autorizada, modificação atômica, falha de energia, sincronização em nuvem e TRIM."
+            data-tt-tip="Compare a operação '3. Modificar Arquivo' entre EXT4 (Journaling) e APFS/F2FS (CoW)."
+            class="smart-hover w-full bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-emerald-500 transition">
+            <option value="create">1. Criar / Salvar Arquivo (open + write)</option>
+            <option value="read_private">2. Ler Arquivo Privado de Outro App (read)</option>
+            <option value="modify">3. Modificar Arquivo Existente (Journaling vs CoW)</option>
+            <option value="power_loss">4. Simular Queda Abrupta de Bateria na Gravação</option>
+            <option value="cloud_sync">5. Sincronizar com Nuvem (Drive / iCloud)</option>
+            <option value="delete_trim">6. Excluir Arquivo & Executar TRIM</option>
+          </select>
+          <p id="actionHint" class="mt-2 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            Cria um novo arquivo no armazenamento local, aloca um <span class="glossary-term" data-term="I-node">I-node</span> e grava nos blocos livres da <span class="glossary-term" data-term="Memória Flash NAND">Memória Flash</span>.
+          </p>
+        </div>
+
+        <!-- Controle de Velocidade -->
+        <div class="mb-4 bg-slate-100 dark:bg-slate-950/60 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="text-slate-600 dark:text-slate-400 font-medium"><i class="fa-solid fa-gauge-high mr-1 text-sky-600 dark:text-sky-400"></i>Velocidade do Fluxo</span>
+            <span id="speedLabel" class="font-mono text-sky-600 dark:text-sky-400 font-semibold">1.0x (Normal)</span>
+          </div>
+          <input type="range" id="speedRange" min="400" max="1800" step="200" value="1000" oninput="updateSpeedLabel()"
+            class="w-full accent-emerald-500 cursor-pointer h-1.5 bg-slate-300 dark:bg-slate-800 rounded-lg" />
+        </div>
+
+        <!-- Botões de Execução -->
+        <div class="flex flex-col gap-2">
+          <button id="btnRunFull" onclick="runFullSimulation()"
+            class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-950/20 dark:shadow-emerald-950/60 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-play"></i>
+            <span>Executar Fluxo Completo</span>
+          </button>
+
+          <button id="btnRunStep" onclick="runStepSimulation()"
+            class="w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-forward-step text-sky-600 dark:text-sky-400"></i>
+            <span id="btnStepText">Executar Passo a Passo (1/4)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mini Card de Cenário de Alerta (Ex: Simular Disco Cheio) -->
+      <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 shadow-lg">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <i class="fa-solid fa-triangle-exclamation text-amber-500"></i>
+            Testes Rápidos de Estresse
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="fillStorageStress()"
+            data-tt-badge="TESTE DE ESTRESSE" data-tt-title="Simular Armazenamento Cheio" data-tt-full="Erro ENOSPC (No Space Left on Device)"
+            data-tt-desc="Preenche quase todos os blocos livres da Flash com arquivos multimídia pesados para simular o problema de espaço limitado em smartphones."
+            data-tt-tip="Após clicar, tente criar um novo arquivo para observar o bloqueio na Camada 2."
+            class="smart-hover p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold transition text-center">
+            <i class="fa-solid fa-hard-drive block mb-1"></i>
+            Simular Disco Cheio
+          </button>
+          <button onclick="runTRIMCleanup()"
+            data-tt-badge="MANUTENÇÃO FLASH" data-tt-title="Coleta de Lixo & Comando TRIM" data-tt-full="Garbage Collection + TRIM/DISCARD"
+            data-tt-desc="Informa ao controlador da Memória Flash quais blocos estão obsoletos para que sejam apagados eletronicamente e devolvidos ao pool livre."
+            data-tt-tip="O TRIM evita a degradação de velocidade de escrita em memórias NAND."
+            class="smart-hover p-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-[11px] font-semibold transition text-center">
+            <i class="fa-solid fa-broom block mb-1"></i>
+            Rodar Coleta TRIM
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUNA CENTRAL (5 cols): PIPELINE VISUAL INTERATIVO DE 4 CAMADAS -->
+    <section class="lg:col-span-5 flex flex-col gap-3">
+      <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl flex-1 flex flex-col justify-between transition-colors">
+        <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3 mb-3">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-layer-group text-sky-600 dark:text-sky-400"></i>
+              Síntese do Fluxo de E/S Móvel (4 Camadas)
+            </h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Passe o mouse ou clique em cada camada para inspecionar seu papel</p>
+          </div>
+          <span id="pipelineStatusBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700">
+            AGUARDANDO
+          </span>
+        </div>
+
+        <!-- CAMADA 1: ESPAÇO DE USUÁRIO -->
+        <div id="layer1" onclick="openComponentModal(0)"
+          data-tt-badge="CAMADA 01 • USER SPACE" data-tt-title="Espaço de Usuário & Confinamento" data-tt-full="User Space • UID Isolation (Android) / Sandbox (iOS)"
+          data-tt-desc="Onde os aplicativos executam sem acesso direto ao hardware. Cada app possui identidade isolada (UID único no Android ou Sandbox + Entitlements mediados pelo OS Broker no iOS)."
+          data-tt-tip="Clique nesta camada para abrir o slide técnico detalhado!"
+          class="smart-hover cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700/90 bg-slate-50/90 dark:bg-slate-950/80 p-3.5 transition-all duration-300 relative">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/40 flex items-center justify-center text-indigo-700 dark:text-indigo-300 font-mono font-bold text-xs">
+                01
+              </div>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Espaço de Usuário (Processos & Sandbox)</h3>
+                <p id="layer1Sub" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Confinamento por <span class="glossary-term" data-term="UID">UID</span> (Android) ou <span class="glossary-term" data-term="Sandbox">Sandbox</span> + <span class="glossary-term" data-term="Entitlements">Entitlements</span> (iOS)
+                </p>
+              </div>
+            </div>
+            <span id="layer1Tag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">User Space</span>
+          </div>
+          <div id="layer1Detail" class="mt-2.5 text-[11px] font-mono bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-slate-700 dark:text-slate-300">
+            Pronto para disparar chamada de sistema (syscall)...
+          </div>
+        </div>
+
+        <!-- Conector 1 -> 2 -->
+        <div class="flex items-center justify-center py-0.5">
+          <div id="conn12" class="flex items-center gap-2 text-[10px] font-mono text-slate-400 dark:text-slate-500 transition-colors">
+            <i class="fa-solid fa-arrow-down"></i>
+            <span>Syscall Trap (open / read / write)</span>
+            <i class="fa-solid fa-arrow-down"></i>
+          </div>
+        </div>
+
+        <!-- CAMADA 2: CAMADA LÓGICA (VFS & I-NODES) -->
+        <div id="layer2" onclick="openComponentModal(2)"
+          data-tt-badge="CAMADA 02 • KERNEL SPACE" data-tt-title="Camada Lógica: VFS & I-nodes" data-tt-full="Virtual File System + Tabela de Metadados (I-nodes)"
+          data-tt-desc="Ponto único de entrada no Kernel. Padroniza chamadas (open, read, write), valida permissões (UID/rwx ou OS Broker) e consulta os I-nodes antes de acionar o sistema de arquivos."
+          data-tt-tip="Se um app tentar ler dados de outro UID sem permissão, o VFS bloqueia aqui com EACCES."
+          class="smart-hover cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700/90 bg-slate-50/90 dark:bg-slate-950/80 p-3.5 transition-all duration-300 relative">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-700 dark:text-sky-300 font-mono font-bold text-xs">
+                02
+              </div>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Camada Lógica — <span class="glossary-term" data-term="VFS">VFS</span> & <span class="glossary-term" data-term="I-node">I-nodes</span> (Metadados)</h3>
+                <p id="layer2Sub" class="text-[11px] text-slate-500 dark:text-slate-400">Roteamento padronizado, checagem de UID/Permissões (rwx) e I-nodes</p>
+              </div>
+            </div>
+            <span id="layer2Tag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Kernel VFS</span>
+          </div>
+          <div id="layer2Detail" class="mt-2.5 text-[11px] font-mono bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-slate-700 dark:text-slate-300">
+            Aguardando validação de permissões e resolução de I-node...
+          </div>
+        </div>
+
+        <!-- Conector 2 -> 3 -->
+        <div class="flex items-center justify-center py-0.5">
+          <div id="conn23" class="flex items-center gap-2 text-[10px] font-mono text-slate-400 dark:text-slate-500 transition-colors">
+            <i class="fa-solid fa-arrow-down"></i>
+            <span>Mapeamento Lógico & Criptografia</span>
+            <i class="fa-solid fa-arrow-down"></i>
+          </div>
+        </div>
+
+        <!-- CAMADA 3: SISTEMA DE ARQUIVOS MÓVEL & PROTEÇÃO -->
+        <div id="layer3" onclick="openComponentModal(5)"
+          data-tt-badge="CAMADA 03 • FILE SYSTEM" data-tt-title="Sistema de Arquivos Móvel & Integridade" data-tt-full="F2FS / EXT4 / APFS + Criptografia FBE + CoW / Journaling"
+          data-tt-desc="Traduz a estrutura lógica em blocos endereçáveis, aplica criptografia por arquivo (FBE) e garante atomicidade contra quedas de bateria via Journaling ou Copy-on-Write."
+          data-tt-tip="Clique nesta camada para comparar Journaling (EXT4) vs Copy-on-Write (APFS)."
+          class="smart-hover cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700/90 bg-slate-50/90 dark:bg-slate-950/80 p-3.5 transition-all duration-300 relative">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-700 dark:text-emerald-300 font-mono font-bold text-xs">
+                03
+              </div>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Sistema de Arquivos Móvel & Integridade</h3>
+                <p id="layer3Sub" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span class="glossary-term" data-term="F2FS">F2FS</span> / <span class="glossary-term" data-term="EXT4">EXT4</span> / <span class="glossary-term" data-term="APFS">APFS</span> • Criptografia <span class="glossary-term" data-term="FBE">FBE</span> • <span class="glossary-term" data-term="Journaling">Journaling</span> ou <span class="glossary-term" data-term="Copy-on-Write (CoW)">CoW</span>
+                </p>
+              </div>
+            </div>
+            <span id="layer3Tag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">FS Driver</span>
+          </div>
+          <div id="layer3Detail" class="mt-2.5 text-[11px] font-mono bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-slate-700 dark:text-slate-300">
+            Aguardando tradução de blocos e política de proteção contra falhas...
+          </div>
+        </div>
+
+        <!-- Conector 3 -> 4 -->
+        <div class="flex items-center justify-center py-0.5">
+          <div id="conn34" class="flex items-center gap-2 text-[10px] font-mono text-slate-400 dark:text-slate-500 transition-colors">
+            <i class="fa-solid fa-arrow-down"></i>
+            <span>Controlador Flash (FTL / Wear Leveling)</span>
+            <i class="fa-solid fa-arrow-down"></i>
+          </div>
+        </div>
+
+        <!-- CAMADA 4: HARDWARE (MEMÓRIA FLASH NAND) -->
+        <div id="layer4" onclick="openComponentModal(6)"
+          data-tt-badge="CAMADA 04 • HARDWARE" data-tt-title="Memória Flash NAND & Controlador FTL" data-tt-full="Flash Translation Layer • Wear Leveling • Comando TRIM"
+          data-tt-desc="Mídia física soldada no dispositivo móvel. Como células Flash possuem limite de ciclos de escrita (P/E), o controlador FTL distribui gravações uniformemente (Wear Leveling)."
+          data-tt-tip="Clique nesta camada para inspecionar o funcionamento físico da Memória Flash."
+          class="smart-hover cursor-pointer rounded-xl border border-slate-300 dark:border-slate-700/90 bg-slate-50/90 dark:bg-slate-950/80 p-3.5 transition-all duration-300 relative">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-500/40 flex items-center justify-center text-teal-700 dark:text-teal-300 font-mono font-bold text-xs">
+                04
+              </div>
+              <div>
+                <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Hardware — Memória Flash (NAND / UFS / NVMe)</h3>
+                <p id="layer4Sub" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Gravação física via controlador inteligente (<span class="glossary-term" data-term="Wear Leveling">Wear Leveling</span> / <span class="glossary-term" data-term="TRIM">TRIM</span>)
+                </p>
+              </div>
+            </div>
+            <span id="layer4Tag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Hardware</span>
+          </div>
+          <div id="layer4Detail" class="mt-2.5 text-[11px] font-mono bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-slate-700 dark:text-slate-300">
+            Blocos físicos prontos. Controlador FTL monitorando ciclos P/E.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COLUNA DIREITA (4 cols): MAPA FLASH, I-NODES E CONSOLE DO KERNEL -->
+    <section class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- 1. MAPA VISUAL DA MEMÓRIA FLASH (24 BLOCOS) -->
+      <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl transition-colors">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+              <i class="fa-solid fa-memory text-emerald-600 dark:text-emerald-400"></i>
+              Memória Flash Física (24 Blocos)
+            </h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Passe o mouse ou clique em um bloco para inspecionar</p>
+          </div>
+          <div class="text-right">
+            <span id="storageUsageText" class="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">8 / 24 Blocos</span>
+            <div class="w-24 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mt-1">
+              <div id="storageProgressBar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 33%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legenda dos Blocos -->
+        <div class="flex flex-wrap gap-2 text-[10px] mb-3 pb-2 border-b border-slate-200 dark:border-slate-800/80">
+          <span class="flex items-center gap-1 text-slate-600 dark:text-slate-400"><span class="w-2.5 h-2.5 rounded-sm bg-slate-200 dark:bg-slate-800 border border-slate-400 dark:border-slate-600 inline-block"></span> Livre</span>
+          <span class="flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500/25 border border-emerald-500 inline-block"></span> Ativo (Dado)</span>
+          <span class="flex items-center gap-1 text-amber-700 dark:text-amber-300"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/25 border border-amber-500 inline-block"></span> Journal/Log</span>
+          <span class="flex items-center gap-1 text-sky-700 dark:text-sky-300"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500/25 border border-sky-500 inline-block"></span> Novo CoW</span>
+          <span class="flex items-center gap-1 text-rose-700 dark:text-rose-300"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500/25 border border-rose-500 inline-block"></span> Obsoleto/TRIM</span>
+        </div>
+
+        <!-- Grid 6x4 de Blocos Flash -->
+        <div id="flashGrid" class="grid grid-cols-6 gap-1.5 mb-3">
+          <!-- Renderizado via JS -->
+        </div>
+
+        <!-- Inspetor do Bloco Selecionado -->
+        <div id="blockInspector" class="bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-slate-700 dark:text-slate-300 flex items-center justify-between">
+          <span><i class="fa-solid fa-circle-info text-sky-600 dark:text-sky-400 mr-1.5"></i>Passe o mouse ou clique em um bloco acima para ver detalhes físicos.</span>
+        </div>
+      </div>
+
+      <!-- 2. TABELA DE I-NODES & ARQUIVOS NO DISPOSITIVO -->
+      <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl transition-colors">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+            <i class="fa-solid fa-folder-tree text-sky-600 dark:text-sky-400"></i>
+            Tabela de <span class="glossary-term" data-term="I-node">I-nodes</span> & Arquivos
+          </h2>
+          <span id="cloudStatusIndicator" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
+            <i class="fa-solid fa-cloud mr-1"></i>Nuvem: Stand-by
+          </span>
+        </div>
+
+        <div class="overflow-x-auto max-h-48 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse text-[11px]">
+            <thead class="bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 font-mono sticky top-0">
+              <tr>
+                <th class="py-2 px-2.5 border-b border-slate-200 dark:border-slate-800 smart-hover"
+                  data-tt-badge="METADADOS" data-tt-title="Número do I-node" data-tt-full="Index Node Identifier"
+                  data-tt-desc="Identificador numérico único que armazena os metadados do arquivo (dono, permissões, tamanho, timestamps e ponteiros de bloco), sem guardar o nome do arquivo."
+                  data-tt-tip="O nome do arquivo fica na entrada de diretório apontando para este número.">I-node</th>
+                <th class="py-2 px-2.5 border-b border-slate-200 dark:border-slate-800">Caminho / Arquivo</th>
+                <th class="py-2 px-2.5 border-b border-slate-200 dark:border-slate-800 smart-hover"
+                  data-tt-badge="SEGURANÇA" data-tt-title="Proprietário (UID) & Permissões" data-tt-full="Owner UID + Bits POSIX (rwx)"
+                  data-tt-desc="Define qual aplicativo (UID) é dono do arquivo e quais operações (leitura r, escrita w, execução x) são permitidas."
+                  data-tt-tip="Permissão rw------- significa que apenas o aplicativo dono pode ler ou escrever.">Dono / Perm</th>
+                <th class="py-2 px-2.5 border-b border-slate-200 dark:border-slate-800 smart-hover"
+                  data-tt-badge="PONTEIROS" data-tt-title="Ponteiros de Blocos Físicos" data-tt-full="Direct Block Pointers"
+                  data-tt-desc="Lista dos blocos físicos na Memória Flash onde os bytes reais do arquivo estão gravados."
+                  data-tt-tip="No Copy-on-Write, esses ponteiros mudam atomicamente para novos blocos após uma edição.">Blocos</th>
+              </tr>
+            </thead>
+            <tbody id="inodeTableBody" class="divide-y divide-slate-200 dark:divide-slate-800/70 bg-white dark:bg-slate-900/50 font-mono">
+              <!-- Preenchido via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 3. CONSOLE / TERMINAL DO KERNEL EM TEMPO REAL -->
+      <div class="bg-slate-900 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl p-3.5 shadow-xl flex-1 flex flex-col min-h-[190px]">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <span class="ml-1.5 text-[11px] font-mono font-bold text-slate-200">kernel-dmesg — Log de E/S</span>
+          </div>
+          <button onclick="clearLogs()" class="text-[10px] font-mono text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800 border border-slate-700">
+            Limpar
+          </button>
+        </div>
+        <div id="kernelConsole" class="flex-1 overflow-y-auto font-mono text-[11px] space-y-1.5 max-h-48 pr-1">
+          <!-- Logs inseridos via JS -->
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ======================================================================== -->
+  <!-- ABA 2: TELA DE APRESENTAÇÃO DE COMPONENTES & ARQUITETURA (SHOWCASE)      -->
+  <!-- ======================================================================== -->
+  <section id="viewComponentes" class="hidden flex-1 max-w-[1500px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Banner Superior da Tela de Apresentação -->
+    <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+            Arquitetura Completa • 8 Blocos Funcionais
+          </span>
+          <span class="text-xs font-mono text-slate-500 dark:text-slate-400">IFPI — Campus Teresina Zona Sul</span>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+          Apresentação Detalhada dos Componentes do Sistema
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-3xl">
+          Explore cada peça da engenharia de Gerência de Arquivos em Dispositivos Móveis. Clique em <strong>"Inspecionar em Detalhes"</strong> para abrir o slide esquemático ou inicie o <strong>Tour Guiado</strong> sequencial.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button onclick="openComponentModal(0)"
+          class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white text-xs font-bold shadow-lg transition flex items-center gap-2">
+          <i class="fa-solid fa-play"></i>
+          <span>Iniciar Tour Guiado (Slide 1/8)</span>
+        </button>
+        <button onclick="switchTab('simulador')"
+          class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold transition flex items-center gap-2">
+          <i class="fa-solid fa-diagram-project text-emerald-600 dark:text-emerald-400"></i>
+          <span>Ir para o Simulador</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Grid de 8 Cartões de Componentes -->
+    <div id="componentsShowcaseGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- Renderizado dinamicamente via JS -->
+    </div>
+  </section>
+
+  <!-- ======================================================================== -->
+  <!-- ABA 3: DICIONÁRIO TÉCNICO E NOMENCLATURA (GLOSSÁRIO PESQUISÁVEL)         -->
+  <!-- ======================================================================== -->
+  <section id="viewDicionario" class="hidden flex-1 max-w-[1500px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 mb-5">
+        <div>
+          <span class="text-xs font-mono font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+            Glossário Acadêmico • LIC.1913 Sistemas Operacionais
+          </span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5">
+            Dicionário Técnico & Nomenclatura de Gerência de Arquivos
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Consulte siglas, chamadas de sistema (syscalls), códigos de erro do Kernel, sistemas de arquivos e mecanismos de hardware Flash.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs font-mono bg-slate-100 dark:bg-slate-950 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800">
+          <i class="fa-solid fa-database text-emerald-600 dark:text-emerald-400"></i>
+          <span id="dictCountBadge" class="font-bold text-slate-800 dark:text-slate-200">27 Termos Catalogados</span>
+        </div>
+      </div>
+
+      <!-- Barra de Busca e Filtros por Categoria -->
+      <div class="flex flex-col md:flex-row gap-3 mb-6">
+        <div class="relative flex-1">
+          <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+          <input type="text" id="mainDictSearch" oninput="renderDictionary('main')"
+            placeholder="Pesquisar por termo, sigla, nome por extenso ou exemplo (ex: VFS, Copy-on-Write, TRIM, FBE, EACCES)..."
+            class="w-full pl-11 pr-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-emerald-500 transition" />
+        </div>
+        <div id="dictCategoryPills" class="flex flex-wrap items-center gap-1.5">
+          <!-- Botões de filtro renderizados via JS -->
+        </div>
+      </div>
+
+      <!-- Grid de Verbetes do Dicionário -->
+      <div id="mainDictGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Verbetes renderizados via JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================== -->
+  <!-- ABA 4: COMPARATIVO TÉCNICO & QUIZ ACADÊMICO                              -->
+  <!-- ======================================================================== -->
+  <section id="viewComparativo" class="hidden flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Cabeçalho da Aba Comparativa -->
+    <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div>
+        <span class="text-xs font-mono text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Síntese Teórica da Apresentação</span>
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-1">Arquitetura Móvel vs. Desktop Tradicional</h2>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+          Resumo estruturado dos conceitos de Gerência de Arquivos em Dispositivos Móveis (Android & iOS).
+        </p>
+      </div>
+      <button onclick="switchTab('simulador')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-2">
+        <i class="fa-solid fa-arrow-left"></i> Voltar ao Simulador
+      </button>
+    </div>
+
+    <!-- Tabela Comparativa: Desktop vs Dispositivo Móvel (Slide 17) -->
+    <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xl overflow-x-auto">
+      <h3 class="text-sm font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-3 flex items-center gap-2">
+        <i class="fa-solid fa-table-columns"></i>
+        Comparativo Arquitetural: Servidor/Desktop vs. Dispositivo Móvel
+      </h3>
+      <table class="w-full text-left border-collapse text-xs sm:text-sm">
+        <thead>
+          <tr class="bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+            <th class="p-3 font-bold">Critério Técnico</th>
+            <th class="p-3 font-bold text-slate-500 dark:text-slate-400">Servidor / Desktop Tradicional</th>
+            <th class="p-3 font-bold text-emerald-700 dark:text-emerald-400">Dispositivo Móvel (Android / iOS)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+            <td class="p-3 font-semibold text-slate-900 dark:text-white">Mídia Física Padrão</td>
+            <td class="p-3 text-slate-600 dark:text-slate-400">HDD magnético ou NVMe de alto ciclo e refrigeração ativa.</td>
+            <td class="p-3 text-slate-800 dark:text-slate-200">Memória Flash NAND bruta soldada (altamente sensível ao desgaste de escrita).</td>
+          </tr>
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+            <td class="p-3 font-semibold text-slate-900 dark:text-white">Sistemas de Arquivos</td>
+            <td class="p-3 text-slate-600 dark:text-slate-400">NTFS, ext4, XFS.</td>
+            <td class="p-3 text-slate-800 dark:text-slate-200"><span class="text-emerald-700 dark:text-emerald-400 font-mono">F2FS / ext4</span> (Android), <span class="text-sky-700 dark:text-sky-400 font-mono">APFS</span> (iOS) e <span class="text-amber-700 dark:text-amber-300 font-mono">exFAT</span> (cartões microSD).</td>
+          </tr>
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+            <td class="p-3 font-semibold text-slate-900 dark:text-white">Isolamento de Aplicações</td>
+            <td class="p-3 text-slate-600 dark:text-slate-400">Apps do mesmo usuário compartilham o mesmo UID (ex: UID 1000) e acessam arquivos livremente.</td>
+            <td class="p-3 text-slate-800 dark:text-slate-200">Cada App recebe um <strong>UID único</strong> (Android) ou roda em <strong>Sandbox fechado</strong> mediado pelo OS Broker (iOS).</td>
+          </tr>
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+            <td class="p-3 font-semibold text-slate-900 dark:text-white">Proteção Contra Falhas</td>
+            <td class="p-3 text-slate-600 dark:text-slate-400">Journaling tradicional e UPS/nobreaks em servidores.</td>
+            <td class="p-3 text-slate-800 dark:text-slate-200"><strong>Journaling</strong> (ext4) e <strong>Copy-on-Write / CoW</strong> (APFS/F2FS) para evitar corrupção em quedas súbitas de bateria.</td>
+          </tr>
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/30">
+            <td class="p-3 font-semibold text-slate-900 dark:text-white">Foco de Sobrevivência</td>
+            <td class="p-3 text-slate-600 dark:text-slate-400">Throughput máximo e conectividade simultânea contínua.</td>
+            <td class="p-3 text-slate-800 dark:text-slate-200">Economia extrema de energia, controle térmico e resposta interativa imediata.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- MINI QUIZ INTERATIVO DE FIXAÇÃO -->
+    <div class="bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <i class="fa-solid fa-graduation-cap text-emerald-600 dark:text-emerald-400"></i>
+            Quiz Rápido de Fixação — LIC.1913 Sistemas Operacionais
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Teste seus conhecimentos baseados nos slides apresentados</p>
+        </div>
+        <span id="quizScoreBadge" class="text-xs font-mono px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+          Pontuação: 0 / 3
+        </span>
+      </div>
+
+      <div id="quizContainer" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Questões renderizadas via JS -->
+      </div>
+    </div>
+
+    <!-- Créditos Acadêmicos (Slide 1) -->
+    <footer class="bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 text-xs text-slate-600 dark:text-slate-400 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <p class="font-bold text-slate-900 dark:text-white text-sm">Instituto Federal do Piauí (IFPI) — Campus Teresina Zona Sul</p>
+        <p class="mt-0.5">Disciplina: <span class="text-slate-800 dark:text-slate-200 font-medium">LIC.1913 - Sistemas Operacionais</span> • Professora: <span class="text-slate-800 dark:text-slate-200 font-medium">Kercia Maria Clementino Santos</span></p>
+      </div>
+      <div class="text-left sm:text-right">
+        <p class="font-semibold text-slate-800 dark:text-slate-300">Autores da Apresentação Base:</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+          Francisco Vinnicius Monteiro Alves • Janderson Rodrigues Bezerra • Thailison Kauan de Souza Nunes • Wagner Lucas Rodrigues Gomes
+        </p>
+      </div>
+    </footer>
+
+  </section>
+
+  <script>
+    /**
+     * ============================================================================
+     * SIMULADOR DE GERÊNCIA DE ARQUIVOS E FLUXO DE PROCESSOS DE E/S MÓVEL
+     * Baseado na apresentação: IFPI - Campus Teresina Zona Sul (LIC.1913)
+     * Inclui: Tema Claro/Escuro, Tela de Apresentação de Componentes, Dicionário
+     * Técnico Pesquisável e Tooltips Ricos ao Passar o Mouse.
+     * ============================================================================
+     */
+
+    // Estado Global da Simulação
+    const state = {
+      theme: 'dark',          // 'dark' | 'light'
+      os: 'android',          // 'android' | 'ios'
+      fs: 'F2FS',             // 'F2FS' | 'EXT4' | 'APFS'
+      isRunning: false,
+      currentStep: 0,         // 0 = idle, 1..4 = camadas
+      selectedBlockIndex: null,
+      activeModalCompIndex: 0,
+      selectedDictCategory: 'ALL',
+      inodes: [],
+      flashBlocks: [],
+      nextInodeId: 105,
+      fileCounter: 2,
+      quizAnswered: {}
+    };
+
+    // ============================================================================
+    // 1. DADOS DOS 8 COMPONENTES DA ARQUITETURA (PARA TELA DE APRESENTAÇÃO & TOUR)
+    // ============================================================================
+    const architectureComponents = [
+      {
+        id: 'user_space',
+        stepLabel: 'COMPONENTE 01 / 08',
+        layer: 'Camada 01 • Espaço de Usuário (User Space)',
+        title: 'Espaço de Usuário & Aplicações Móveis',
+        icon: 'fa-mobile-screen-button',
+        color: 'indigo',
+        summary: 'Ambiente isolado onde executam apps como Câmera, Navegador e Apps de Terceiros sem acesso direto ao hardware.',
+        role: 'Os processos de aplicação operam em modo não privilegiado (User Mode). Sempre que precisam salvar uma foto, baixar um PDF ou ler configurações, disparam chamadas de sistema (syscalls) solicitando intervenção do Kernel do Sistema Operacional.',
+        analogy: 'É como o balcão de atendimento de um banco: o cliente (App) faz um pedido ao atendente (Kernel), mas nunca entra diretamente no cofre (Memória Flash).',
+        diagram: `[App Câmera] ──(open / write)──▶ [Interface Syscall] ──▶ [Kernel Space]\n[Navegador]  ──(open / write)──▶ [Interface Syscall] ──▶ [Kernel Space]`,
+        androidDetail: 'Cada aplicativo roda dentro de uma instância própria do Android Runtime (ART) com identidade Linux isolada.',
+        iosDetail: 'Cada aplicativo executa em um container próprio restrito pelas políticas de segurança do kernel XNU/Darwin.',
+        testPreset: { os: 'android', fs: 'F2FS', app: 'camera', action: 'create' }
+      },
+      {
+        id: 'sandbox_uid',
+        stepLabel: 'COMPONENTE 02 / 08',
+        layer: 'Camada 01-02 • Segurança & Controle de Acesso',
+        title: 'Isolamento por UID (Android) & Sandbox / OS Broker (iOS)',
+        icon: 'fa-shield-halved',
+        color: 'rose',
+        summary: 'Barreiras arquiteturais que impedem que um aplicativo leia ou modifique dados privados de outro aplicativo.',
+        role: 'Diferente de desktops tradicionais (onde todos os apps do usuário compartilham o UID 1000), sistemas móveis isolam cada app por padrão. Qualquer compartilhamento exige permissões explícitas ou mediação do SO.',
+        analogy: 'É como um prédio de cofres individuais: cada morador (App) possui apenas a chave do seu próprio box; para acessar uma área comum (Câmera/Fotos), precisa de autorização do síndico (OS Broker).',
+        diagram: `ANDROID: App A (UID 10015) ──X── [Barreira Kernel Linux] ──X── App B (UID 10022)\niOS:     Sandbox App A ──(Entitlement)──▶ [OS Broker] ──(Mediação)──▶ Dados`,
+        androidDetail: 'O Kernel Linux atribui um UID exclusivo por app instalado (ex: UID 10015, 10022) e aplica permissões POSIX rigorosas.',
+        iosDetail: 'O iOS confina cada app em seu Sandbox; acessos externos exigem Entitlements assinados e verificados pelo OS Broker.',
+        testPreset: { os: 'ios', fs: 'APFS', app: 'malicious', action: 'read_private' }
+      },
+      {
+        id: 'vfs_syscalls',
+        stepLabel: 'COMPONENTE 03 / 08',
+        layer: 'Camada 02 • Camada Lógica do Kernel',
+        title: 'VFS (Virtual File System) & Syscalls',
+        icon: 'fa-network-wired',
+        color: 'sky',
+        summary: 'Camada de abstração do Kernel que padroniza operações (open, read, write, unlink) para qualquer sistema de arquivos.',
+        role: 'O VFS recebe as syscalls vindas do Espaço de Usuário, verifica credenciais de segurança e roteia a requisição para o driver específico (F2FS, EXT4, APFS ou exFAT no cartão microSD) de forma transparente.',
+        analogy: 'Funciona como um tradutor universal em uma conferência: os aplicativos falam sempre o mesmo idioma padrão (POSIX), e o VFS traduz para o dialeto de cada mídia de armazenamento.',
+        diagram: `Syscall open() ──▶ [ VFS (Abstração Única) ] ──┬──▶ Driver F2FS / EXT4 (Interno)\n                                               ├──▶ Driver APFS (iOS)\n                                               └──▶ Driver exFAT (microSD)`,
+        androidDetail: 'O VFS do Kernel Linux unifica o acesso entre armazenamento interno (/data), compartilhado (/storage/emulated/0) e cartão microSD.',
+        iosDetail: 'O VFS derivado do BSD/XNU integra o armazenamento local APFS e provedores de nuvem no app Arquivos.',
+        testPreset: { os: 'android', fs: 'F2FS', app: 'browser', action: 'create' }
+      },
+      {
+        id: 'inodes',
+        stepLabel: 'COMPONENTE 04 / 08',
+        layer: 'Camada 02 • Estrutura de Metadados',
+        title: 'Tabela de I-nodes (Metadados & Ponteiros)',
+        icon: 'fa-fingerprint',
+        color: 'cyan',
+        summary: 'Estruturas de dados que armazenam tudo sobre o arquivo (dono UID, permissões rwx, tamanho, datas e ponteiros de bloco).',
+        role: 'Cada arquivo é representado por um I-node único. Ele guarda os atributos de controle de acesso e aponta para os endereços físicos dos blocos onde o conteúdo real está gravado.',
+        analogy: 'É a ficha catalográfica de uma biblioteca: a ficha não contém o texto do livro, mas informa quem pode lê-lo, quando foi criado e em quais prateleiras (blocos) as páginas estão.',
+        diagram: `[Diretório: foto_01.jpg] ──▶ [ I-node #102 ]\n                               ├─ Dono: UID 10015 | Perm: rw-rw----\n                               └─ Ponteiros: [Bloco B02] ──▶ [Bloco B03]`,
+        androidDetail: 'Armazena UID/GID do aplicativo proprietário, contexto SELinux e ponteiros diretos/indiretos para os blocos Flash.',
+        iosDetail: 'No APFS, os registros de metadados (equivalentes aos I-nodes) suportam clonagem instantânea e timestamps em nanossegundos.',
+        testPreset: { os: 'android', fs: 'EXT4', app: 'camera', action: 'create' }
+      },
+      {
+        id: 'filesystems',
+        stepLabel: 'COMPONENTE 05 / 08',
+        layer: 'Camada 03 • Sistemas de Arquivos Móveis',
+        title: 'F2FS, EXT4, APFS e exFAT',
+        icon: 'fa-folder-tree',
+        color: 'emerald',
+        summary: 'Formatos lógicos responsáveis por organizar diretórios e alocar blocos na memória interna e em cartões removíveis.',
+        role: 'Enquanto o EXT4 trouxe robustez herdada do Linux, o F2FS (Android) e o APFS (iOS) foram projetados especificamente para características físicas da memória Flash NAND. O exFAT garante compatibilidade em cartões microSD.',
+        analogy: 'São diferentes métodos de organização de estoque: alguns otimizados para estantes mecânicas (EXT4) e outros projetados sob medida para gavetas eletrônicas ultrarrápidas (F2FS/APFS).',
+        diagram: `Android Interno: [F2FS (Flash-Friendly)] ou [EXT4 (Legado/Journaling)]\niOS Interno:     [APFS (Apple File System - Copy-on-Write)]\nCartão microSD:  [exFAT (Compatibilidade Multiplataforma)]`,
+        androidDetail: 'Adota F2FS nas partições /data de dispositivos modernos para acelerar escritas aleatórias e prolongar a vida útil da Flash.',
+        iosDetail: 'Usa APFS em todos os iPhones e iPads desde o iOS 10.3, unificando gerenciamento de espaço e criptografia nativa.',
+        testPreset: { os: 'android', fs: 'F2FS', app: 'browser', action: 'modify' }
+      },
+      {
+        id: 'protection_cow',
+        stepLabel: 'COMPONENTE 06 / 08',
+        layer: 'Camada 03 • Integridade & Criptografia',
+        title: 'Journaling, Copy-on-Write (CoW) & Criptografia FBE',
+        icon: 'fa-lock',
+        color: 'amber',
+        summary: 'Mecanismos que protegem os dados contra perda de energia abrupta e contra acesso físico não autorizado.',
+        role: 'Smartphones sofrem quedas súbitas de bateria. O Journaling anota a intenção antes de gravar; o Copy-on-Write grava em um novo bloco sem sobrescrever o antigo. Já a FBE cifra cada arquivo com chave própria.',
+        analogy: 'No CoW, em vez de apagar a lápis uma página importante (risco de rasgar se faltar luz), você escreve a nova versão em uma folha limpa e só troca o marcador de página no final.',
+        diagram: `Journaling (EXT4): [1. Grava Log] ──▶ [2. Sobrescreve Dado] ──▶ [3. Confirma]\nCoW (APFS/F2FS):   [Bloco Antigo Intacto] + [Grava Novo Bloco] ──▶ [Troca Ponteiro]`,
+        androidDetail: 'Utiliza File-Based Encryption (FBE) por arquivo e Journaling (EXT4) ou CoW/Log-Structured (F2FS) contra falhas de energia.',
+        iosDetail: 'Combina Copy-on-Write atômico do APFS com chaves de criptografia por arquivo vinculadas ao coprocessador Secure Enclave.',
+        testPreset: { os: 'ios', fs: 'APFS', app: 'camera', action: 'power_loss' }
+      },
+      {
+        id: 'flash_hardware',
+        stepLabel: 'COMPONENTE 07 / 08',
+        layer: 'Camada 04 • Hardware Físico',
+        title: 'Memória Flash NAND, Controladora FTL, Wear Leveling & TRIM',
+        icon: 'fa-microchip',
+        color: 'teal',
+        summary: 'Mídia física soldada no smartphone e sua controladora inteligente que evita o desgaste prematuro das células.',
+        role: 'Células Flash NAND suportam um número finito de ciclos de gravação/apagamento (P/E). A controladora FTL usa Wear Leveling para equilibrar o uso entre todos os blocos e o comando TRIM para reciclar blocos apagados.',
+        analogy: 'O Wear Leveling é como fazer rodízio de pneus em um carro: garante que todos os blocos se desgastem por igual em vez de furar sempre o mesmo bloco.',
+        diagram: `[Sistema de Arquivos] ──(TRIM / LBA)──▶ [Controladora FTL]\n                                           ├─ Wear Leveling (Equilibra Ciclos P/E)\n                                           └─ [Blocos Físicos NAND: B00..B23]`,
+        androidDetail: 'O daemon fstrim do Android envia comandos TRIM periodicamente durante a recarga/ociosidade para manter a Flash rápida.',
+        iosDetail: 'O controlador NVMe/NAND da Apple executa Wear Leveling e coleta de lixo em hardware integrados ao TRIM do APFS.',
+        testPreset: { os: 'android', fs: 'F2FS', app: 'camera', action: 'delete_trim' }
+      },
+      {
+        id: 'cloud_hybrid',
+        stepLabel: 'COMPONENTE 08 / 08',
+        layer: 'Camada Transversal • Armazenamento Híbrido',
+        title: 'Armazenamento Local vs. Armazenamento em Nuvem',
+        icon: 'fa-cloud-arrow-up',
+        color: 'sky',
+        summary: 'Integração entre a memória Flash interna (offline, espaço limitado) e servidores remotos (Google Drive / iCloud Drive).',
+        role: 'Supera a limitação física de espaço dos smartphones sincronizando fotos, documentos e backups na nuvem via conexão segura, permitindo recuperação em caso de perda ou defeito do aparelho.',
+        analogy: 'O armazenamento local é a sua mochila (acesso imediato sem internet, mas espaço pequeno); a nuvem é o seu guarda-volumes infinito acessível de qualquer lugar com internet.',
+        diagram: `[Memória Flash Local (Offline)] ◀══(Sincronização TLS)══▶ [Google Drive / iCloud]\n   └─ Acesso imediato sem rede                                 └─ Backup & Multi-dispositivo`,
+        androidDetail: 'Integração nativa com Google Drive e Google Fotos por meio do Storage Access Framework (SAF).',
+        iosDetail: 'Integração profunda com iCloud Drive diretamente no aplicativo Arquivos e sincronização transparente de containers.',
+        testPreset: { os: 'ios', fs: 'APFS', app: 'camera', action: 'cloud_sync' }
+      }
+    ];
+
+    // ============================================================================
+    // 2. DICIONÁRIO TÉCNICO & NOMENCLATURA (27 TERMOS COMPLETOS)
+    // ============================================================================
+    const technicalDictionary = [
+      {
+        term: 'SO',
+        fullName: 'Sistema Operacional (Operating System)',
+        category: 'Camadas do SO',
+        definition: 'Software fundamental que gerencia os recursos de hardware (CPU, memória, Flash, E/S) e fornece serviços padronizados para os aplicativos.',
+        example: 'Android (baseado em Kernel Linux) e iOS (baseado em XNU/Darwin).',
+        flowLocation: 'Atua em todas as camadas (1 a 4), mediando processos e hardware.'
+      },
+      {
+        term: 'VFS',
+        fullName: 'Virtual File System (Sistema de Arquivos Virtual)',
+        category: 'Camadas do SO',
+        definition: 'Camada de abstração dentro do Kernel que oferece uma interface única (open, read, write) para múltiplos sistemas de arquivos distintos.',
+        example: 'Permite que o mesmo app salve arquivos tanto na memória interna (F2FS/APFS) quanto em um cartão microSD (exFAT) sem alterar seu código.',
+        flowLocation: 'Camada 02 (Camada Lógica do Kernel).'
+      },
+      {
+        term: 'I-node',
+        fullName: 'Index Node (Nó de Índice)',
+        category: 'Camadas do SO',
+        definition: 'Estrutura de metadados que descreve um arquivo ou diretório: UID proprietário, permissões (rwx), tamanho, timestamps e ponteiros para blocos físicos.',
+        example: 'O I-node #102 guarda que foto_01.jpg pertence ao UID 10015 e ocupa os blocos físicos B02 e B03.',
+        flowLocation: 'Camada 02 (Camada Lógica) e Tabela de Metadados.'
+      },
+      {
+        term: 'User Space',
+        fullName: 'Espaço de Usuário',
+        category: 'Camadas do SO',
+        definition: 'Área de memória não privilegiada onde os aplicativos do usuário executam. Processos aqui não podem acessar diretamente o hardware.',
+        example: 'App Câmera e Navegador Web operam em User Space e pedem acesso a arquivos via syscalls.',
+        flowLocation: 'Camada 01 (Início do Fluxo de E/S).'
+      },
+      {
+        term: 'Kernel Space',
+        fullName: 'Espaço do Núcleo (Modo Privilegiado)',
+        category: 'Camadas do SO',
+        definition: 'Área protegida da memória onde o núcleo do SO executa com acesso total ao hardware, validando segurança e gerenciando drivers de armazenamento.',
+        example: 'O VFS, os drivers F2FS/APFS e o controle de UID rodam em Kernel Space.',
+        flowLocation: 'Camadas 02 e 03.'
+      },
+      {
+        term: 'Syscall',
+        fullName: 'System Call (Chamada de Sistema)',
+        category: 'Syscalls & Erros',
+        definition: 'Mecanismo programático pelo qual um processo em Espaço de Usuário solicita um serviço privilegiado ao Kernel do Sistema Operacional.',
+        example: 'open(), read(), write(), unlink() e fsync().',
+        flowLocation: 'Transição entre Camada 01 e Camada 02.'
+      },
+      {
+        term: 'open()',
+        fullName: 'Syscall Open (Abertura/Criação de Arquivo)',
+        category: 'Syscalls & Erros',
+        definition: 'Chamada de sistema usada para abrir um arquivo existente ou criar um novo, retornando um descritor de arquivo (File Descriptor) após validar permissões.',
+        example: 'open("/DCIM/Camera/IMG_02.jpg", O_CREAT | O_WRONLY)',
+        flowLocation: 'Camada 01 → Camada 02 (VFS).'
+      },
+      {
+        term: 'write()',
+        fullName: 'Syscall Write (Escrita de Dados)',
+        category: 'Syscalls & Erros',
+        definition: 'Chamada de sistema que transfere bytes de um buffer na memória RAM do processo para o sistema de arquivos e blocos físicos.',
+        example: 'write(fd, buffer_imagem, 8192) ao salvar uma foto capturada.',
+        flowLocation: 'Camada 01 → Camada 03/04.'
+      },
+      {
+        term: 'unlink()',
+        fullName: 'Syscall Unlink (Remoção de Referência/Exclusão)',
+        category: 'Syscalls & Erros',
+        definition: 'Remove a entrada de nome do diretório e decrementa o contador de links do I-node. Quando chega a zero, os blocos são liberados.',
+        example: 'Executada quando o usuário apaga uma foto na galeria, disparando posteriormente o comando TRIM.',
+        flowLocation: 'Camada 02 → Camada 04 (TRIM).'
+      },
+      {
+        term: 'EACCES',
+        fullName: 'Error Access (Permissão Negada)',
+        category: 'Syscalls & Erros',
+        definition: 'Código de erro padrão POSIX retornado pelo Kernel quando um processo tenta acessar um arquivo sem possuir o UID ou permissões necessárias.',
+        example: 'App Desconhecido (UID 10099) tentando ler /data/appBanco/segredo.db (UID 10050).',
+        flowLocation: 'Bloqueio na Camada 02 (VFS / Kernel).'
+      },
+      {
+        term: 'ENOSPC',
+        fullName: 'Error No Space Left on Device (Armazenamento Cheio)',
+        category: 'Syscalls & Erros',
+        definition: 'Código de erro retornado pelo sistema de arquivos quando não há mais blocos físicos ou I-nodes livres para gravar novos dados.',
+        example: 'Ocorre quando fotos, vídeos e apps ocupam 100% da memória Flash disponível.',
+        flowLocation: 'Camada 02 / Camada 03.'
+      },
+      {
+        term: 'UID',
+        fullName: 'User Identifier (Identificador de Usuário)',
+        category: 'Segurança & Isolamento',
+        definition: 'Número único atribuído pelo Kernel Linux a cada usuário ou aplicativo instalado. No Android, cada app recebe um UID distinto para isolamento.',
+        example: 'App Câmera = UID 10015; Navegador Web = UID 10022. Um não pode ler os dados privados do outro.',
+        flowLocation: 'Camada 01 e validação na Camada 02.'
+      },
+      {
+        term: 'Sandbox',
+        fullName: 'Caixa de Areia (Ambiente Confinado)',
+        category: 'Segurança & Isolamento',
+        definition: 'Mecanismo de segurança que restringe um aplicativo ao seu próprio diretório privado (Dados, Cache, Preferências), isolando-o do restante do sistema.',
+        example: 'No iOS, cada aplicativo possui um container Sandbox fechado por padrão.',
+        flowLocation: 'Camada 01 (Espaço de Usuário).'
+      },
+      {
+        term: 'Entitlements',
+        fullName: 'Credenciais de Privilégio Assinadas (iOS)',
+        category: 'Segurança & Isolamento',
+        definition: 'Pares chave-valor embutidos na assinatura digital de um aplicativo iOS que declaram quais recursos protegidos (Câmera, Fotos, iCloud) ele tem direito de solicitar.',
+        example: 'com.apple.security.photos.write permite ao app salvar imagens na fototeca.',
+        flowLocation: 'Camada 01 → Validação pelo OS Broker.'
+      },
+      {
+        term: 'OS Broker',
+        fullName: 'Intermediário de Segurança do Sistema Operacional',
+        category: 'Segurança & Isolamento',
+        definition: 'Componente privilegiado do iOS que intercepta pedidos de um aplicativo confinado no Sandbox para acessar recursos externos, verificando Entitlements e consentimento do usuário.',
+        example: 'Quando um app iOS pede para ler uma foto, o OS Broker valida a autorização e entrega o dado de forma mediada.',
+        flowLocation: 'Camada 01 / Camada 02 (iOS).'
+      },
+      {
+        term: 'FBE',
+        fullName: 'File-Based Encryption (Criptografia Baseada em Arquivo)',
+        category: 'Segurança & Isolamento',
+        definition: 'Tecnologia moderna onde cada arquivo é criptografado com uma chave criptográfica exclusiva, permitindo políticas granulares de desbloqueio.',
+        example: 'Protege dados pessoais armazenados na Flash contra leitura física caso o smartphone seja perdido ou roubado.',
+        flowLocation: 'Camada 03 (Sistema de Arquivos).'
+      },
+      {
+        term: 'Armazenamento Isolado',
+        fullName: 'Private App Storage (Diretórios Privados)',
+        category: 'Segurança & Isolamento',
+        definition: 'Espaço reservado exclusivamente para os arquivos internos de um aplicativo (bancos de dados, tokens, cache), inacessível a outros apps.',
+        example: '/data/data/com.app/ no Android ou o container privado do Sandbox no iOS.',
+        flowLocation: 'Camada 01 e Camada 02.'
+      },
+      {
+        term: 'Armazenamento Compartilhado',
+        fullName: 'Shared Storage (Mídia & Downloads)',
+        category: 'Segurança & Isolamento',
+        definition: 'Área do dispositivo destinada a fotos, vídeos, músicas e downloads que podem ser compartilhados entre apps mediante permissões controladas.',
+        example: 'Pastas /DCIM/Camera e /Download no Android ou o app Arquivos no iOS.',
+        flowLocation: 'Camada 02 e Camada 03.'
+      },
+      {
+        term: 'F2FS',
+        fullName: 'Flash-Friendly File System',
+        category: 'Sistemas de Arquivos',
+        definition: 'Sistema de arquivos desenvolvido pela Samsung para o Kernel Linux, projetado especificamente para otimizar desempenho e durabilidade em memórias Flash NAND.',
+        example: 'Amplamente utilizado na partição de dados (/data) de smartphones Android modernos.',
+        flowLocation: 'Camada 03 (Sistema de Arquivos Móvel).'
+      },
+      {
+        term: 'EXT4',
+        fullName: 'Fourth Extended File System',
+        category: 'Sistemas de Arquivos',
+        definition: 'Sistema de arquivos tradicional do ecossistema Linux/Android que utiliza Journaling para manter a integridade dos dados após falhas.',
+        example: 'Usado em partições de sistema e dispositivos Android legados.',
+        flowLocation: 'Camada 03 (Sistema de Arquivos Móvel).'
+      },
+      {
+        term: 'APFS',
+        fullName: 'Apple File System',
+        category: 'Sistemas de Arquivos',
+        definition: 'Sistema de arquivos proprietário da Apple para iOS, iPadOS e macOS, otimizado para memória Flash com Copy-on-Write nativo, clonagem rápida e criptografia forte.',
+        example: 'Gerencia todo o armazenamento interno de iPhones e iPads.',
+        flowLocation: 'Camada 03 (Sistema de Arquivos Móvel).'
+      },
+      {
+        term: 'exFAT',
+        fullName: 'Extended File Allocation Table',
+        category: 'Sistemas de Arquivos',
+        definition: 'Sistema de arquivos leve sem limites de 4 GB por arquivo, ideal para interoperabilidade em mídias removíveis.',
+        example: 'Utilizado em cartões microSD e pendrives conectados a smartphones Android.',
+        flowLocation: 'Camada 03 (Mídia Removível).'
+      },
+      {
+        term: 'Journaling',
+        fullName: 'Registro em Diário de Transações',
+        category: 'Sistemas de Arquivos',
+        definition: 'Técnica de proteção contra falhas (típica do EXT4) em que o sistema anota em um log seguro o que pretende gravar antes de modificar os blocos definitivos.',
+        example: 'Se a bateria acabar no meio da escrita, o sistema lê o Journal na reinicialização e repara a estrutura.',
+        flowLocation: 'Camada 03 e Camada 04.'
+      },
+      {
+        term: 'Copy-on-Write (CoW)',
+        fullName: 'Cópia na Escrita (Atualização Atômica)',
+        category: 'Sistemas de Arquivos',
+        definition: 'Técnica (típica do APFS) que nunca sobrescreve dados no mesmo local: grava a nova versão em blocos livres e só atualiza o ponteiro do I-node após o sucesso total.',
+        example: 'Garante 100% de integridade contra corrupção em quedas súbitas de energia sem sobrecarga de dupla escrita.',
+        flowLocation: 'Camada 03 e Camada 04.'
+      },
+      {
+        term: 'Memória Flash NAND',
+        fullName: 'Armazenamento Não-Volátil de Estado Sólido',
+        category: 'Hardware Flash',
+        definition: 'Chip de memória eletrônica soldado na placa do smartphone que mantém os dados sem energia, mas possui limite físico de ciclos de apagamento/escrita (P/E).',
+        example: 'Módulos UFS 3.1/4.0 ou NVMe presentes nos smartphones atuais.',
+        flowLocation: 'Camada 04 (Hardware).'
+      },
+      {
+        term: 'FTL',
+        fullName: 'Flash Translation Layer (Camada de Tradução Flash)',
+        category: 'Hardware Flash',
+        definition: 'Firmware embarcado na controladora do chip Flash que traduz endereços lógicos (LBA) em blocos físicos reais e gerencia o desgaste das células.',
+        example: 'Abstrai para o SO a complexidade de apagar blocos inteiros antes de regravar páginas NAND.',
+        flowLocation: 'Camada 04 (Controlador de Hardware).'
+      },
+      {
+        term: 'Wear Leveling',
+        fullName: 'Nivelamento de Desgaste',
+        category: 'Hardware Flash',
+        definition: 'Algoritmo executado pela controladora FTL que distribui as gravações uniformemente entre todos os blocos físicos da Flash, evitando que alguns blocos queimem prematuramente.',
+        example: 'Sempre prioriza blocos com menor contagem de ciclos P/E (ex: 2c em vez de 19c) para novas gravações.',
+        flowLocation: 'Camada 04 (Controlador Flash).'
+      },
+      {
+        term: 'TRIM',
+        fullName: 'Comando TRIM / DISCARD de Reciclagem Flash',
+        category: 'Hardware Flash',
+        definition: 'Comando enviado pelo Sistema Operacional ao controlador Flash informando quais blocos não contêm mais dados válidos após a exclusão de um arquivo.',
+        example: 'Permite que o Garbage Collector apague previamente os blocos obsoletos, mantendo a velocidade de escrita alta.',
+        flowLocation: 'Camada 03 → Camada 04 (Hardware).'
+      }
+    ];
+
+    // Configurações dos Aplicativos de Origem
+    const appsConfig = {
+      camera: {
+        name: 'App Câmera',
+        androidUid: 10015,
+        iosSandbox: 'Sandbox.Camera',
+        entitlement: 'com.apple.security.photos.write',
+        targetFileAndroid: '/DCIM/Camera/IMG_2026_0',
+        targetFileIos: '/var/mobile/Media/DCIM/IMG_0',
+        ext: '.jpg',
+        sizeBlocks: 2
+      },
+      browser: {
+        name: 'Navegador Web',
+        androidUid: 10022,
+        iosSandbox: 'Sandbox.Safari',
+        entitlement: 'com.apple.security.downloads',
+        targetFileAndroid: '/storage/emulated/0/Download/aula_so_0',
+        targetFileIos: '/var/mobile/Containers/Data/Downloads/aula_so_0',
+        ext: '.pdf',
+        sizeBlocks: 2
+      },
+      malicious: {
+        name: 'App Desconhecido',
+        androidUid: 10099,
+        iosSandbox: 'Sandbox.Untrusted',
+        entitlement: 'NONE (Sem Entitlement)',
+        targetFileAndroid: '/data/data/com.bank.app/segredo.db',
+        targetFileIos: '/var/mobile/Containers/Data/AppBanco/segredo.db',
+        ext: '.db',
+        sizeBlocks: 2
+      }
+    };
+
+    // Descrições educativas das ações
+    const actionHints = {
+      create: 'Cria um novo arquivo via syscall open() + write(), aloca um I-node com metadados e grava nos blocos livres da Memória Flash.',
+      read_private: 'Tenta ler o arquivo privado /segredo.db pertencente a outro aplicativo. Testa o bloqueio por UID (Android) e OS Broker/Sandbox (iOS).',
+      modify: 'Modifica um arquivo existente: compara a gravação prévia no diário (Journaling no EXT4) com a gravação em novo bloco sem sobrescrita (Copy-on-Write no APFS/F2FS).',
+      power_loss: 'Simula queda abrupta de bateria no meio da gravação! Demonstra como o Journal ou o ponteiro atômico CoW evitam corrupção catastrófica.',
+      cloud_sync: 'Executa sincronização entre o Armazenamento Local (Flash) e a Nuvem (Google Drive no Android / iCloud Drive no iOS).',
+      delete_trim: 'Exclui um arquivo do usuário, libera seu I-node e envia o comando TRIM ao controlador da Memória Flash para reciclagem física.'
+    };
+
+    // Questões do Quiz Rápido
+    const quizQuestions = [
+      {
+        id: 'q1',
+        question: '1. Como o Android isola os arquivos privados de cada aplicativo no nível do Kernel Linux?',
+        options: [
+          'Atribuindo um UID (User ID) exclusivo para cada aplicativo instalado.',
+          'Todos os aplicativos compartilham o UID 1000 do usuário principal.',
+          'Armazenando todos os dados exclusivamente no cartão microSD.'
+        ],
+        correct: 0,
+        explanation: 'Correto! No Android, cada app recebe um UID único (ex: 10015 e 10022), impedindo leitura cruzada via permissões POSIX do Kernel.'
+      },
+      {
+        id: 'q2',
+        question: '2. Qual a principal vantagem do Copy-on-Write (CoW), usado no APFS, em quedas de bateria?',
+        options: [
+          'Apaga toda a memória Flash antes de gravar novos dados.',
+          'Grava em um novo bloco sem sobrescrever o antigo e só atualiza o ponteiro após concluir.',
+          'Desativa a criptografia FBE durante a escrita.'
+        ],
+        correct: 1,
+        explanation: 'Exato! Como o bloco original permanece intacto até a atualização atômica do ponteiro do I-node, não há arquivo meio-gravado ou corrompido.'
+      },
+      {
+        id: 'q3',
+        question: '3. Qual o papel da camada VFS (Virtual File System) no fluxo de E/S?',
+        options: [
+          'Substituir fisicamente a memória NAND por memória RAM.',
+          'Fornecer uma interface padronizada (open, read, write), abstraindo o sistema de arquivos subjacente.',
+          'Gerenciar apenas conexões Bluetooth e Wi-Fi.'
+        ],
+        correct: 1,
+        explanation: 'Perfeito! O VFS roteia chamadas de sistema de forma uniforme, permitindo que apps operem sem conhecer os detalhes físicos de F2FS, EXT4 ou APFS.'
+      }
+    ];
+
+    // ============================================================================
+    // INICIALIZAÇÃO
+    // ============================================================================
+    window.onload = function () {
+      initTheme();
+      initSystemState();
+      renderFSButtons();
+      updateAppBadge();
+      onActionChange();
+      renderFlashGrid();
+      renderInodeTable();
+      renderComponentsShowcase();
+      renderDictCategoryPills();
+      renderDictionary('main');
+      renderDictionary('quick');
+      renderQuiz();
+      setupSmartTooltips();
+      logKernel('INFO', 'Kernel inicializado. Subsistema VFS e controlador Flash (FTL) prontos.');
+    };
+
+    // ============================================================================
+    // 1. CONTROLE DE TEMA CLARO / ESCURO (LIGHT / DARK MODE)
+    // ============================================================================
+    function initTheme() {
+      const saved = localStorage.getItem('ifpi_sim_theme');
+      if (saved === 'light' || saved === 'dark') {
+        state.theme = saved;
+      } else {
+        state.theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      }
+      applyTheme();
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('ifpi_sim_theme', state.theme);
+      applyTheme();
+      renderFSButtons();
+      renderFlashGrid();
+    }
+
+    function applyTheme() {
+      const htmlEl = document.documentElement;
+      const icon = document.getElementById('themeIcon');
+      const label = document.getElementById('themeLabel');
+
+      if (state.theme === 'dark') {
+        htmlEl.classList.add('dark');
+        icon.className = 'fa-solid fa-sun text-amber-400';
+        label.textContent = 'Tema Claro';
+      } else {
+        htmlEl.classList.remove('dark');
+        icon.className = 'fa-solid fa-moon text-indigo-600';
+        label.textContent = 'Tema Escuro';
+      }
+    }
+
+    // ============================================================================
+    // 2. SISTEMA DE TOOLTIPS INTELIGENTES AO PASSAR O MOUSE (HOVER POPOVERS)
+    // ============================================================================
+    function setupSmartTooltips() {
+      const tooltip = document.getElementById('smartTooltip');
+
+      document.addEventListener('mouseover', (e) => {
+        // Verifica se passou sobre um termo pontilhado do glossário
+        const termEl = e.target.closest('.glossary-term');
+        if (termEl) {
+          const termName = termEl.getAttribute('data-term');
+          const entry = technicalDictionary.find(d => d.term.toLowerCase() === termName.toLowerCase());
+          if (entry) {
+            showTooltipContent({
+              badge: entry.category,
+              title: entry.term,
+              fullName: entry.fullName,
+              desc: entry.definition,
+              stateText: `Onde atua: ${entry.flowLocation}`,
+              tip: `Exemplo: ${entry.example}`
+            });
+            positionTooltip(e);
+            return;
+          }
+        }
+
+        // Verifica se passou sobre um elemento com atributos data-tt-*
+        const hoverEl = e.target.closest('.smart-hover');
+        if (hoverEl) {
+          showTooltipContent({
+            badge: hoverEl.getAttribute('data-tt-badge') || 'COMPONENTE',
+            title: hoverEl.getAttribute('data-tt-title') || '',
+            fullName: hoverEl.getAttribute('data-tt-full') || '',
+            desc: hoverEl.getAttribute('data-tt-desc') || '',
+            stateText: hoverEl.getAttribute('data-tt-state') || '',
+            tip: hoverEl.getAttribute('data-tt-tip') || 'Clique ou execute o fluxo para observar na prática.'
+          });
+          positionTooltip(e);
+        }
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!tooltip.classList.contains('opacity-0')) {
+          positionTooltip(e);
+        }
+      });
+
+      document.addEventListener('mouseout', (e) => {
+        const fromEl = e.target.closest('.smart-hover, .glossary-term');
+        const toEl = e.relatedTarget ? e.relatedTarget.closest('.smart-hover, .glossary-term') : null;
+        if (fromEl && fromEl !== toEl) {
+          hideTooltip();
+        }
+      });
+    }
+
+    function showTooltipContent({ badge, title, fullName, desc, stateText, tip }) {
+      const tooltip = document.getElementById('smartTooltip');
+      document.getElementById('ttBadge').textContent = badge;
+      document.getElementById('ttTitle').textContent = title;
+      document.getElementById('ttFullName').textContent = fullName;
+      document.getElementById('ttDesc').textContent = desc;
+      document.getElementById('ttTip').textContent = tip;
+
+      const stateBox = document.getElementById('ttStateBox');
+      if (stateText) {
+        stateBox.textContent = stateText;
+        stateBox.classList.remove('hidden');
+      } else {
+        stateBox.classList.add('hidden');
+      }
+
+      tooltip.classList.remove('opacity-0', 'scale-95');
+      tooltip.classList.add('opacity-100', 'scale-100');
+    }
+
+    function positionTooltip(e) {
+      const tooltip = document.getElementById('smartTooltip');
+      const pad = 16;
+      const rect = tooltip.getBoundingClientRect();
+      let left = e.clientX + pad;
+      let top = e.clientY + pad;
+
+      // Impede que o tooltip saia pela direita ou pela base da janela
+      if (left + rect.width > window.innerWidth - 12) {
+        left = Math.max(12, e.clientX - rect.width - pad);
+      }
+      if (top + rect.height > window.innerHeight - 12) {
+        top = Math.max(12, e.clientY - rect.height - pad);
+      }
+
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      const tooltip = document.getElementById('smartTooltip');
+      tooltip.classList.add('opacity-0', 'scale-95');
+      tooltip.classList.remove('opacity-100', 'scale-100');
+    }
+
+    // ============================================================================
+    // 3. TELA DE APRESENTAÇÃO DE COMPONENTES & MODAL TOUR GUIADO
+    // ============================================================================
+    function renderComponentsShowcase() {
+      const grid = document.getElementById('componentsShowcaseGrid');
+      grid.innerHTML = '';
+
+      architectureComponents.forEach((comp, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white/95 dark:bg-blueprint-900/90 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/60 rounded-2xl p-5 shadow-lg flex flex-col justify-between transition-all hover:-translate-y-1';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                <i class="fa-solid ${comp.icon} text-base"></i>
+              </div>
+              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                ${comp.stepLabel}
+              </span>
+            </div>
+            <p class="text-[11px] font-mono text-sky-600 dark:text-sky-400 mb-1">${comp.layer}</p>
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white leading-snug mb-2">${comp.title}</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-4">${comp.summary}</p>
+          </div>
+          <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+            <button onclick="openComponentModal(${idx})"
+              class="flex-1 py-2 px-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-emerald-600 dark:hover:bg-emerald-600 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-eye"></i>
+              <span>Inspecionar em Detalhes</span>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function openComponentModal(index) {
+      hideTooltip();
+      state.activeModalCompIndex = index;
+      const comp = architectureComponents[index];
+      const modal = document.getElementById('componentModal');
+
+      document.getElementById('modalCompStep').textContent = comp.stepLabel;
+      document.getElementById('modalCompLayer').textContent = comp.layer;
+      document.getElementById('modalCompTitle').textContent = comp.title;
+      document.getElementById('modalCompIcon').innerHTML = `<i class="fa-solid ${comp.icon}"></i>`;
+      document.getElementById('modalCompRole').textContent = comp.role;
+      document.getElementById('modalCompAnalogy').textContent = comp.analogy;
+      document.getElementById('modalCompDiagram').textContent = comp.diagram;
+      document.getElementById('modalCompAndroid').textContent = comp.androidDetail;
+      document.getElementById('modalCompIos').textContent = comp.iosDetail;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeComponentModal() {
+      const modal = document.getElementById('componentModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function navigateModalComponent(delta) {
+      const total = architectureComponents.length;
+      const nextIdx = (state.activeModalCompIndex + delta + total) % total;
+      openComponentModal(nextIdx);
+    }
+
+    function testCurrentComponentInSimulator() {
+      const comp = architectureComponents[state.activeModalCompIndex];
+      closeComponentModal();
+      switchTab('simulador');
+
+      if (comp && comp.testPreset) {
+        selectOS(comp.testPreset.os);
+        if (comp.testPreset.os === 'android') {
+          selectFS(comp.testPreset.fs);
+        }
+        document.getElementById('selectApp').value = comp.testPreset.app;
+        updateAppBadge();
+        document.getElementById('selectAction').value = comp.testPreset.action;
+        onActionChange();
+        showToast('Cenário Configurado!', `Testando: ${comp.title}`, 'success');
+        setTimeout(() => runFullSimulation(), 350);
+      }
+    }
+
+    // ============================================================================
+    // 4. DICIONÁRIO TÉCNICO & NOMENCLATURA (ABA + MODAL RÁPIDO)
+    // ============================================================================
+    function renderDictCategoryPills() {
+      const categories = ['ALL', 'Camadas do SO', 'Sistemas de Arquivos', 'Segurança & Isolamento', 'Hardware Flash', 'Syscalls & Erros'];
+      const container = document.getElementById('dictCategoryPills');
+      container.innerHTML = '';
+
+      categories.forEach(cat => {
+        const active = state.selectedDictCategory === cat;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          state.selectedDictCategory = cat;
+          renderDictCategoryPills();
+          renderDictionary('main');
+        };
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow transition'
+          : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 transition';
+        btn.textContent = cat === 'ALL' ? 'Todos' : cat;
+        container.appendChild(btn);
+      });
+    }
+
+    function renderDictionary(target = 'main') {
+      const isMain = target === 'main';
+      const query = (document.getElementById(isMain ? 'mainDictSearch' : 'quickDictSearch')?.value || '').toLowerCase().trim();
+      const category = isMain ? state.selectedDictCategory : (document.getElementById('quickDictCategory')?.value || 'ALL');
+      const grid = document.getElementById(isMain ? 'mainDictGrid' : 'quickDictGrid');
+
+      const filtered = technicalDictionary.filter(item => {
+        const matchCat = category === 'ALL' || item.category === category;
+        const matchText = !query ||
+          item.term.toLowerCase().includes(query) ||
+          item.fullName.toLowerCase().includes(query) ||
+          item.definition.toLowerCase().includes(query) ||
+          item.example.toLowerCase().includes(query);
+        return matchCat && matchText;
+      });
+
+      if (isMain) {
+        document.getElementById('dictCountBadge').textContent = `${filtered.length} de ${technicalDictionary.length} Termos`;
+      }
+
+      grid.innerHTML = '';
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-8 text-slate-500 dark:text-slate-400 text-xs">Nenhum termo encontrado para "${query}".</div>`;
+        return;
+      }
+
+      filtered.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 dark:bg-slate-950/85 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between hover:border-sky-500/50 transition';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-1.5">
+              <h4 class="text-base font-extrabold font-mono text-emerald-700 dark:text-emerald-400">${item.term}</h4>
+              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                ${item.category}
+              </span>
+            </div>
+            <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">${item.fullName}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-3">${item.definition}</p>
+          </div>
+          <div class="space-y-1.5 pt-2.5 border-t border-slate-200 dark:border-slate-800/80 text-[11px]">
+            <div class="text-slate-700 dark:text-slate-300">
+              <span class="font-bold text-amber-600 dark:text-amber-400">Exemplo:</span> ${item.example}
+            </div>
+            <div class="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              <i class="fa-solid fa-location-dot text-emerald-500 mr-1"></i>${item.flowLocation}
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleQuickDictionary(show) {
+      hideTooltip();
+      const modal = document.getElementById('quickDictModal');
+      if (show) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        renderDictionary('quick');
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    // ============================================================================
+    // 5. LÓGICA DO SIMULADOR (BLOCOS FLASH, I-NODES, FLUXO 4 CAMADAS)
+    // ============================================================================
+    function initSystemState() {
+      state.flashBlocks = Array.from({ length: 24 }, (_, idx) => ({
+        id: idx,
+        status: 'free', // 'free' | 'active' | 'journal' | 'cow' | 'trim'
+        inodeId: null,
+        label: 'LIVRE',
+        wearCycles: Math.floor(Math.random() * 18) + 2,
+        encrypted: false
+      }));
+
+      state.inodes = [
+        {
+          id: 101,
+          path: '/system/kernel.bin',
+          owner: 'UID 0 (root)',
+          perms: 'r-xr-xr-x',
+          blocks: [0, 1],
+          encrypted: true,
+          cloudSynced: false,
+          protectedSystem: true
+        },
+        {
+          id: 102,
+          path: '/DCIM/Camera/foto_01.jpg',
+          owner: 'UID 10015 (Câmera)',
+          perms: 'rw-rw----',
+          blocks: [2, 3],
+          encrypted: true,
+          cloudSynced: true,
+          protectedSystem: false
+        },
+        {
+          id: 103,
+          path: '/Download/aula_so.pdf',
+          owner: 'UID 10022 (Browser)',
+          perms: 'rw-r-----',
+          blocks: [4, 5],
+          encrypted: true,
+          cloudSynced: false,
+          protectedSystem: false
+        },
+        {
+          id: 104,
+          path: '/data/appBanco/segredo.db',
+          owner: 'UID 10050 (Banco)',
+          perms: 'rw-------',
+          blocks: [6, 7],
+          encrypted: true,
+          cloudSynced: false,
+          protectedSystem: true
+        }
+      ];
+
+      state.inodes.forEach(inode => {
+        inode.blocks.forEach(bIdx => {
+          state.flashBlocks[bIdx].status = 'active';
+          state.flashBlocks[bIdx].inodeId = inode.id;
+          state.flashBlocks[bIdx].label = `IN#${inode.id}`;
+          state.flashBlocks[bIdx].encrypted = inode.encrypted;
+        });
+      });
+
+      state.nextInodeId = 105;
+      state.fileCounter = 2;
+      state.currentStep = 0;
+      resetPipelineVisuals();
+    }
+
+    // Troca entre as 4 abas principais
+    function switchTab(tabName) {
+      hideTooltip();
+      const views = {
+        simulador: document.getElementById('viewSimulador'),
+        componentes: document.getElementById('viewComponentes'),
+        dicionario: document.getElementById('viewDicionario'),
+        comparativo: document.getElementById('viewComparativo')
+      };
+      const btns = {
+        simulador: document.getElementById('tabBtnSimulador'),
+        componentes: document.getElementById('tabBtnComponentes'),
+        dicionario: document.getElementById('tabBtnDicionario'),
+        comparativo: document.getElementById('tabBtnComparativo')
+      };
+
+      Object.keys(views).forEach(key => {
+        if (key === tabName) {
+          views[key].classList.remove('hidden');
+          btns[key].className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-emerald-600 text-white shadow';
+        } else {
+          views[key].classList.add('hidden');
+          btns[key].className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800';
+        }
+      });
+    }
+
+    function selectOS(os) {
+      if (state.isRunning) return;
+      state.os = os;
+
+      const btnAndroid = document.getElementById('btnOSAndroid');
+      const btnIos = document.getElementById('btnOSiOS');
+      const logoBadge = document.getElementById('osLogoBadge');
+
+      if (os === 'android') {
+        state.fs = 'F2FS';
+        btnAndroid.className = 'smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-emerald-500/15 border-emerald-500 text-slate-900 dark:text-white shadow-sm';
+        btnIos.className = 'smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700';
+        logoBadge.className = 'w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-md';
+        logoBadge.innerHTML = '<i class="fa-brands fa-android text-2xl"></i>';
+        logKernel('OS', 'Ambiente alternado para Android (Kernel Linux modificado para dispositivos móveis).');
+      } else {
+        state.fs = 'APFS';
+        btnIos.className = 'smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-sky-500/15 border-sky-500 text-slate-900 dark:text-white shadow-sm';
+        btnAndroid.className = 'smart-hover p-2.5 rounded-xl border text-left transition-all flex flex-col gap-1 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700';
+        logoBadge.className = 'w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-600 dark:text-sky-400 shadow-md';
+        logoBadge.innerHTML = '<i class="fa-brands fa-apple text-2xl"></i>';
+        logKernel('OS', 'Ambiente alternado para iOS (Kernel XNU / Darwin com Sandbox e OS Broker).');
+      }
+
+      renderFSButtons();
+      updateAppBadge();
+      renderInodeTable();
+      resetPipelineVisuals();
+    }
+
+    function renderFSButtons() {
+      const container = document.getElementById('fsSelectorContainer');
+      const hint = document.getElementById('fsDescriptionHint');
+
+      if (state.os === 'android') {
+        container.innerHTML = `
+          <button type="button" onclick="selectFS('F2FS')"
+            data-tt-badge="SISTEMA DE ARQUIVOS" data-tt-title="F2FS" data-tt-full="Flash-Friendly File System"
+            data-tt-desc="Sistema de arquivos otimizado para memória Flash NAND; usa estrutura baseada em logs (Log-Structured) para evitar escrita aleatória destrutiva."
+            data-tt-tip="Padrão moderno na partição /data de dispositivos Android."
+            class="smart-hover p-2 rounded-xl border text-xs font-mono font-bold transition ${state.fs === 'F2FS' ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'}">
+            F2FS <span class="block text-[10px] font-sans font-normal text-slate-500 dark:text-slate-400">Flash-Friendly</span>
+          </button>
+          <button type="button" onclick="selectFS('EXT4')"
+            data-tt-badge="SISTEMA DE ARQUIVOS" data-tt-title="EXT4" data-tt-full="Fourth Extended File System"
+            data-tt-desc="Sistema clássico do Linux/Android. Protege dados contra falhas de energia gravando primeiro no Journal (diário de transações)."
+            data-tt-tip="Compare a edição de arquivos entre EXT4 (Journaling) e F2FS/APFS (CoW)."
+            class="smart-hover p-2 rounded-xl border text-xs font-mono font-bold transition ${state.fs === 'EXT4' ? 'bg-emerald-500/20 border-emerald-500 text-emerald-700 dark:text-emerald-300' : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-700'}">
+            EXT4 <span class="block text-[10px] font-sans font-normal text-slate-500 dark:text-slate-400">Journaling</span>
+          </button>
+        `;
+        hint.textContent = state.fs === 'F2FS'
+          ? 'F2FS: Projetado para memória Flash NAND; usa abordagem Log-Structured / CoW para minimizar desgaste.'
+          : 'EXT4: Sistema clássico do Linux/Android; utiliza Journaling (diário de transações) para recuperação de falhas.';
+      } else {
+        container.innerHTML = `
+          <button type="button" onclick="selectFS('APFS')"
+            data-tt-badge="SISTEMA DE ARQUIVOS" data-tt-title="APFS" data-tt-full="Apple File System"
+            data-tt-desc="Sistema de arquivos padrão do iOS/iPadOS. Utiliza Copy-on-Write (CoW) atômico, clones instantâneos e criptografia nativa por arquivo."
+            data-tt-tip="Nunca sobrescreve blocos ativos em edição: grava em blocos limpos e troca o ponteiro."
+            class="smart-hover col-span-2 p-2 rounded-xl border text-xs font-mono font-bold transition bg-sky-500/20 border-sky-500 text-sky-700 dark:text-sky-300">
+            APFS (Apple File System) <span class="block text-[10px] font-sans font-normal text-slate-600 dark:text-slate-300">Copy-on-Write (CoW) & Criptografia Nativa</span>
+          </button>
+        `;
+        hint.textContent = 'APFS: Padrão moderno da Apple (iOS/iPadOS); utiliza Copy-on-Write atômico, clones instantâneos e criptografia por arquivo.';
+      }
+    }
+
+    function selectFS(fsName) {
+      if (state.isRunning) return;
+      state.fs = fsName;
+      renderFSButtons();
+      logKernel('FS', `Sistema de arquivos selecionado: ${fsName}.`);
+    }
+
+    function updateAppBadge() {
+      const appKey = document.getElementById('selectApp').value;
+      const app = appsConfig[appKey];
+      const tag = document.getElementById('appCredentialTag');
+
+      if (state.os === 'android') {
+        tag.textContent = `UID ${app.androidUid} (${appKey === 'malicious' ? 'Sem Permissão' : 'Isolado'})`;
+        tag.className = appKey === 'malicious' ? 'font-mono font-semibold text-rose-600 dark:text-rose-400' : 'font-mono font-semibold text-emerald-600 dark:text-emerald-400';
+      } else {
+        tag.textContent = `${app.iosSandbox}`;
+        tag.className = appKey === 'malicious' ? 'font-mono font-semibold text-rose-600 dark:text-rose-400' : 'font-mono font-semibold text-sky-600 dark:text-sky-400';
+      }
+    }
+
+    function onActionChange() {
+      const action = document.getElementById('selectAction').value;
+      document.getElementById('actionHint').textContent = actionHints[action];
+      state.currentStep = 0;
+      document.getElementById('btnStepText').textContent = 'Executar Passo a Passo (1/4)';
+      resetPipelineVisuals();
+    }
+
+    function updateSpeedLabel() {
+      const val = parseInt(document.getElementById('speedRange').value, 10);
+      const label = document.getElementById('speedLabel');
+      if (val <= 600) label.textContent = '1.8x (Rápida)';
+      else if (val <= 1000) label.textContent = '1.0x (Normal)';
+      else label.textContent = '0.5x (Didática)';
+    }
+
+    function resetPipelineVisuals() {
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById(`layer${i}`);
+        el.classList.remove('layer-active-android', 'layer-active-ios', 'layer-blocked');
+      }
+      ['conn12', 'conn23', 'conn34'].forEach(id => {
+        const c = document.getElementById(id);
+        c.classList.remove('text-emerald-500', 'text-sky-500', 'text-rose-500', 'arrow-flowing');
+        c.classList.add('text-slate-400', 'dark:text-slate-500');
+      });
+
+      document.getElementById('layer1Detail').textContent = 'Pronto para disparar chamada de sistema (syscall)...';
+      document.getElementById('layer2Detail').textContent = 'Aguardando validação de permissões e resolução de I-node...';
+      document.getElementById('layer3Detail').textContent = 'Aguardando tradução de blocos e política de proteção contra falhas...';
+      document.getElementById('layer4Detail').textContent = 'Blocos físicos prontos. Controlador FTL monitorando ciclos P/E.';
+
+      const badge = document.getElementById('pipelineStatusBadge');
+      badge.textContent = 'AGUARDANDO';
+      badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700';
+    }
+
+    async function runFullSimulation() {
+      if (state.isRunning) return;
+      state.isRunning = true;
+      state.currentStep = 0;
+      resetPipelineVisuals();
+
+      const delay = parseInt(document.getElementById('speedRange').value, 10);
+      document.getElementById('btnRunFull').disabled = true;
+      document.getElementById('btnRunFull').classList.add('opacity-60');
+
+      for (let step = 1; step <= 4; step++) {
+        const keepGoing = executeSingleLayer(step);
+        if (!keepGoing) break;
+        if (step < 4) {
+          await new Promise(r => setTimeout(r, delay));
+        }
+      }
+
+      state.isRunning = false;
+      state.currentStep = 0;
+      document.getElementById('btnStepText').textContent = 'Executar Passo a Passo (1/4)';
+      document.getElementById('btnRunFull').disabled = false;
+      document.getElementById('btnRunFull').classList.remove('opacity-60');
+    }
+
+    function runStepSimulation() {
+      if (state.isRunning) return;
+      if (state.currentStep === 0 || state.currentStep >= 4) {
+        state.currentStep = 0;
+        resetPipelineVisuals();
+      }
+      state.currentStep += 1;
+      const keepGoing = executeSingleLayer(state.currentStep);
+
+      if (!keepGoing || state.currentStep >= 4) {
+        state.currentStep = 0;
+        document.getElementById('btnStepText').textContent = 'Executar Passo a Passo (1/4)';
+      } else {
+        document.getElementById('btnStepText').textContent = `Próximo Passo (${state.currentStep + 1}/4)`;
+      }
+    }
+
+    function executeSingleLayer(step) {
+      const appKey = document.getElementById('selectApp').value;
+      const action = document.getElementById('selectAction').value;
+      const app = appsConfig[appKey];
+      const activeClass = state.os === 'android' ? 'layer-active-android' : 'layer-active-ios';
+      const connColor = state.os === 'android' ? 'text-emerald-500' : 'text-sky-500';
+      const badge = document.getElementById('pipelineStatusBadge');
+
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById(`layer${i}`).classList.remove('layer-active-android', 'layer-active-ios');
+      }
+
+      // CAMADA 1: ESPAÇO DE USUÁRIO
+      if (step === 1) {
+        const l1 = document.getElementById('layer1');
+        l1.classList.add(activeClass);
+        badge.textContent = 'CAMADA 1/4: USER SPACE';
+        badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/40';
+
+        let syscallText = '';
+        if (action === 'create') syscallText = `open("${app.targetFileAndroid}${state.fileCounter}${app.ext}", O_CREAT|O_WRONLY)`;
+        if (action === 'read_private') syscallText = `open("/data/appBanco/segredo.db", O_RDONLY)`;
+        if (action === 'modify') syscallText = `write(fd_102, buffer_modificado, 8192)`;
+        if (action === 'power_loss') syscallText = `write(fd_103, dados_criticos, 8192) [BATERIA 1%]`;
+        if (action === 'cloud_sync') syscallText = `sync_agent(IN#102 -> ${state.os === 'android' ? 'Google Drive' : 'iCloud Drive'})`;
+        if (action === 'delete_trim') syscallText = `unlink("/DCIM/Camera/foto_01.jpg")`;
+
+        if (state.os === 'android') {
+          document.getElementById('layer1Detail').innerHTML =
+            `<span class="text-emerald-600 dark:text-emerald-400 font-bold">[Android UID ${app.androidUid}]</span> ${app.name} invoca syscall:<br/>&gt; <span class="text-slate-900 dark:text-white">${syscallText}</span>`;
+          logKernel('USER', `[Android] Processo ${app.name} (UID ${app.androidUid}) iniciou requisição: ${syscallText}`);
+        } else {
+          const brokerMsg = action === 'read_private'
+            ? 'Solicitando acesso fora do container ao OS Broker (Sem Entitlement)...'
+            : `Validando Entitlement (${app.entitlement}) via OS Broker...`;
+          document.getElementById('layer1Detail').innerHTML =
+            `<span class="text-sky-600 dark:text-sky-400 font-bold">[iOS ${app.iosSandbox}]</span> ${brokerMsg}<br/>&gt; <span class="text-slate-900 dark:text-white">${syscallText}</span>`;
+          logKernel('USER', `[iOS] ${app.iosSandbox} acionou OS Broker para: ${syscallText}`);
+        }
+
+        const c12 = document.getElementById('conn12');
+        c12.classList.remove('text-slate-400', 'dark:text-slate-500');
+        c12.classList.add(connColor, 'arrow-flowing');
+        return true;
+      }
+
+      // CAMADA 2: CAMADA LÓGICA (VFS & I-NODES)
+      if (step === 2) {
+        const l2 = document.getElementById('layer2');
+        document.getElementById('conn12').classList.remove('arrow-flowing');
+
+        if (action === 'read_private' || appKey === 'malicious') {
+          l2.classList.add('layer-blocked');
+          badge.textContent = 'ACESSO NEGADO (EACCES)';
+          badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/50';
+
+          const reason = state.os === 'android'
+            ? `BARREIRA KERNEL LINUX: UID ${app.androidUid} ≠ UID 10050 (Dono do I-node #104, perm rw-------).`
+            : `BARREIRA SANDBOX iOS: OS Broker rejeitou requisição! App não possui Entitlement para Sandbox.AppBanco.`;
+
+          document.getElementById('layer2Detail').innerHTML =
+            `<span class="text-rose-600 dark:text-rose-400 font-bold"><i class="fa-solid fa-ban mr-1"></i>BLOQUEADO PELO VFS / KERNEL!</span><br/>${reason}`;
+
+          logKernel('ERR', `EACCES (Permission Denied): ${reason}`);
+          showToast('Acesso Bloqueado pelo Kernel!', reason, 'error');
+          return false;
+        }
+
+        const freeBlocks = state.flashBlocks.filter(b => b.status === 'free');
+        if (action === 'create' && freeBlocks.length < 2) {
+          l2.classList.add('layer-blocked');
+          badge.textContent = 'ERRO: DISCO CHEIO (ENOSPC)';
+          badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/50';
+          document.getElementById('layer2Detail').innerHTML =
+            `<span class="text-amber-600 dark:text-amber-400 font-bold"><i class="fa-solid fa-hard-drive mr-1"></i>ENOSPC: Armazenamento Interno Cheio!</span><br/>Não há blocos livres suficientes na Flash. Exclua arquivos ou rode TRIM.`;
+          logKernel('WARN', 'ENOSPC: Falha ao alocar I-node. Armazenamento cheio.');
+          showToast('Armazenamento Cheio!', 'Libere espaço excluindo arquivos ou rodando TRIM.', 'warn');
+          return false;
+        }
+
+        l2.classList.add(activeClass);
+        badge.textContent = 'CAMADA 2/4: VFS & I-NODES';
+        badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/40';
+
+        document.getElementById('layer2Detail').innerHTML =
+          `<span class="text-sky-700 dark:text-sky-300 font-bold">[VFS]</span> Permissão validada (${state.os === 'android' ? 'UID ' + app.androidUid : 'Entitlement OK'}).<br/>Roteando requisição para driver <span class="text-slate-900 dark:text-white font-bold">${state.fs}</span> com metadados do I-node.`;
+        logKernel('VFS', `VFS validou credenciais e roteou chamada para o driver ${state.fs}.`);
+
+        const c23 = document.getElementById('conn23');
+        c23.classList.remove('text-slate-400', 'dark:text-slate-500');
+        c23.classList.add(connColor, 'arrow-flowing');
+        return true;
+      }
+
+      // CAMADA 3: SISTEMA DE ARQUIVOS MÓVEL
+      if (step === 3) {
+        const l3 = document.getElementById('layer3');
+        l3.classList.add(activeClass);
+        document.getElementById('conn23').classList.remove('arrow-flowing');
+        badge.textContent = `CAMADA 3/4: ${state.fs} & FBE`;
+
+        let fsText = '';
+        if (action === 'create') {
+          fsText = `<span class="text-emerald-700 dark:text-emerald-300 font-bold">[${state.fs} + Criptografia FBE]</span> Arquivo cifrado por chave única (File-Based Encryption). Alocando novo I-node #${state.nextInodeId}.`;
+          logKernel('FS', `${state.fs}: Aplicada criptografia FBE e preparado novo I-node #${state.nextInodeId}.`);
+        } else if (action === 'modify') {
+          if (state.fs === 'EXT4') {
+            fsText = `<span class="text-amber-700 dark:text-amber-300 font-bold">[EXT4 Journaling]</span> 1º passo: Intenção de alteração anotada no <strong>Journal (Log)</strong> antes de sobrescrever blocos.`;
+            logKernel('FS', 'EXT4 Journaling: Transação registrada no diário seguro antes da escrita definitiva.');
+          } else {
+            fsText = `<span class="text-sky-700 dark:text-sky-300 font-bold">[${state.fs} Copy-on-Write]</span> Sem sobrescrita! Alocando <strong>novo bloco limpo</strong> para gravar a versão modificada.`;
+            logKernel('FS', `${state.fs} CoW: Preparando gravação em novo bloco sem alterar o bloco original.`);
+          }
+        } else if (action === 'power_loss') {
+          if (state.fs === 'EXT4') {
+            fsText = `<span class="text-rose-600 dark:text-rose-400 font-bold">⚡ QUEDA DE BATERIA!</span> Gravação interrompida! O <strong>Journal</strong> detectou transação incompleta e fará <em>rollback</em> no boot.`;
+            logKernel('WARN', 'FALHA DE ENERGIA: EXT4 Journal detectou commit incompleto. Preparando recuperação segura.');
+          } else {
+            fsText = `<span class="text-rose-600 dark:text-rose-400 font-bold">⚡ QUEDA DE BATERIA!</span> Gravação interrompida! Como o <strong>ponteiro CoW</strong> não foi trocado, o arquivo original segue 100% íntegro!`;
+            logKernel('WARN', `FALHA DE ENERGIA: ${state.fs} CoW descartou bloco parcial; ponteiro do I-node permanece no bloco íntegro.`);
+          }
+        } else if (action === 'cloud_sync') {
+          const cloudName = state.os === 'android' ? 'Google Drive' : 'iCloud Drive';
+          fsText = `<span class="text-sky-700 dark:text-sky-300 font-bold">[Sincronização Híbrida]</span> Criptografando pacote TLS e enviando cópia do I-node #102 para <strong>${cloudName}</strong>.`;
+          logKernel('CLOUD', `Sincronizando arquivo local com ${cloudName} para backup e disponibilidade multi-dispositivo.`);
+        } else if (action === 'delete_trim') {
+          fsText = `<span class="text-amber-700 dark:text-amber-300 font-bold">[Desalocação Lógica]</span> Removendo entrada de diretório e liberando I-node. Preparando sinal <strong>TRIM</strong> para o controlador NAND.`;
+          logKernel('FS', `${state.fs}: Metadados removidos. Emitindo comando TRIM/DISCARD para a camada física.`);
+        }
+
+        document.getElementById('layer3Detail').innerHTML = fsText;
+
+        const c34 = document.getElementById('conn34');
+        c34.classList.remove('text-slate-400', 'dark:text-slate-500');
+        c34.classList.add(connColor, 'arrow-flowing');
+        return true;
+      }
+
+      // CAMADA 4: HARDWARE (MEMÓRIA FLASH NAND)
+      if (step === 4) {
+        const l4 = document.getElementById('layer4');
+        l4.classList.add(activeClass);
+        document.getElementById('conn34').classList.remove('arrow-flowing');
+        badge.textContent = 'CONCLUÍDO (SUCESSO)';
+        badge.className = 'text-[11px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40';
+
+        applyPhysicalFlashOperation(action, app);
+        return true;
+      }
+
+      return true;
+    }
+
+    function applyPhysicalFlashOperation(action, app) {
+      const l4Detail = document.getElementById('layer4Detail');
+
+      if (action === 'create') {
+        const freeSorted = state.flashBlocks
+          .filter(b => b.status === 'free')
+          .sort((a, b) => a.wearCycles - b.wearCycles);
+
+        const chosen = freeSorted.slice(0, 2);
+        const newId = state.nextInodeId++;
+        const fileName = `${state.os === 'android' ? app.targetFileAndroid : app.targetFileIos}${state.fileCounter++}${app.ext}`;
+
+        chosen.forEach(b => {
+          b.status = 'active';
+          b.inodeId = newId;
+          b.label = `IN#${newId}`;
+          b.wearCycles += 1;
+          b.encrypted = true;
+        });
+
+        state.inodes.push({
+          id: newId,
+          path: fileName,
+          owner: state.os === 'android' ? `UID ${app.androidUid} (${app.name})` : `${app.iosSandbox}`,
+          perms: 'rw-r-----',
+          blocks: chosen.map(b => b.id),
+          encrypted: true,
+          cloudSynced: false,
+          protectedSystem: false
+        });
+
+        l4Detail.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-bold">[FTL Wear Leveling]</span> Gravado nos blocos <strong>#${chosen[0].id} e #${chosen[1].id}</strong> (menores ciclos de desgaste).`;
+        logKernel('HW', `Flash NAND: Blocos [${chosen.map(b => b.id).join(', ')}] gravados com sucesso via Wear Leveling.`);
+        showToast('Arquivo Salvo na Flash!', `${fileName} gravado nos blocos #${chosen[0].id} e #${chosen[1].id}.`, 'success');
+      }
+
+      else if (action === 'modify') {
+        const targetInode = state.inodes.find(i => !i.protectedSystem) || state.inodes[1];
+        const freeSorted = state.flashBlocks.filter(b => b.status === 'free').sort((a, b) => a.wearCycles - b.wearCycles);
+
+        if (state.fs === 'EXT4') {
+          if (freeSorted.length > 0) {
+            const jBlock = freeSorted[0];
+            jBlock.status = 'journal';
+            jBlock.label = 'JRNL';
+            jBlock.wearCycles += 1;
+          }
+          targetInode.blocks.forEach(bIdx => {
+            state.flashBlocks[bIdx].wearCycles += 1;
+          });
+          l4Detail.innerHTML = `<span class="text-amber-700 dark:text-amber-300 font-bold">[EXT4 + Flash]</span> Log gravado no bloco Journal e blocos <strong>[${targetInode.blocks.join(', ')}]</strong> atualizados.`;
+          logKernel('HW', `Flash NAND: Journal confirmado e blocos [${targetInode.blocks.join(', ')}] atualizados.`);
+          showToast('Arquivo Modificado (Journaling)', 'Log gravado antes da alteração definitiva.', 'success');
+        } else {
+          if (freeSorted.length >= targetInode.blocks.length) {
+            const oldBlocks = [...targetInode.blocks];
+            const newBlocks = freeSorted.slice(0, oldBlocks.length);
+
+            oldBlocks.forEach(bIdx => {
+              state.flashBlocks[bIdx].status = 'trim';
+              state.flashBlocks[bIdx].label = 'OLD/TRIM';
+              state.flashBlocks[bIdx].inodeId = null;
+            });
+
+            newBlocks.forEach(b => {
+              b.status = 'cow';
+              b.label = `IN#${targetInode.id}`;
+              b.inodeId = targetInode.id;
+              b.wearCycles += 1;
+            });
+
+            targetInode.blocks = newBlocks.map(b => b.id);
+            l4Detail.innerHTML = `<span class="text-sky-700 dark:text-sky-300 font-bold">[CoW Atômico]</span> Novos blocos <strong>[${targetInode.blocks.join(', ')}]</strong> gravados; antigos [${oldBlocks.join(', ')}] marcados p/ TRIM.`;
+            logKernel('HW', `Flash NAND CoW: Ponteiro do IN#${targetInode.id} movido para blocos [${targetInode.blocks.join(', ')}].`);
+            showToast('Copy-on-Write Concluído!', `Novos blocos [${targetInode.blocks.join(', ')}] alocados sem sobrescrita.`, 'success');
+          } else {
+            l4Detail.innerHTML = `<span class="text-amber-600 dark:text-amber-300">Poucos blocos livres para CoW completo; atualização compactada realizada.</span>`;
+          }
+        }
+      }
+
+      else if (action === 'power_loss') {
+        const freeSorted = state.flashBlocks.filter(b => b.status === 'free');
+        if (freeSorted.length > 0) {
+          freeSorted[0].status = 'trim';
+          freeSorted[0].label = 'ABORT';
+        }
+        l4Detail.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-bold">[Integridade Preservada]</span> Bloco parcial descartado pela controladora Flash. Nenhum dado corrompido!`;
+        logKernel('HW', 'Recuperação pós-queda concluída: 0 arquivos corrompidos graças à proteção atômica.');
+        showToast('Sistema Recuperado sem Corrupção!', 'Proteção contra falha de bateria funcionou perfeitamente.', 'success');
+      }
+
+      else if (action === 'cloud_sync') {
+        const target = state.inodes.find(i => !i.protectedSystem) || state.inodes[1];
+        if (target) target.cloudSynced = true;
+        const cloudBadge = document.getElementById('cloudStatusIndicator');
+        cloudBadge.innerHTML = `<i class="fa-solid fa-cloud-check mr-1 text-sky-600 dark:text-sky-400"></i>Nuvem: Sincronizado`;
+        cloudBadge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/40';
+
+        l4Detail.innerHTML = `<span class="text-sky-700 dark:text-sky-300 font-bold">[Local + Nuvem]</span> Arquivo <strong>${target.path}</strong> espelhado na nuvem mantendo cópia local em cache.`;
+        logKernel('CLOUD', `Sincronização concluída: ${target.path} disponível offline e na nuvem.`);
+        showToast('Sincronizado com a Nuvem!', `${target.path} salvo no armazenamento remoto.`, 'success');
+      }
+
+      else if (action === 'delete_trim') {
+        const removableIdx = [...state.inodes].reverse().findIndex(i => !i.protectedSystem);
+        if (removableIdx !== -1) {
+          const realIdx = state.inodes.length - 1 - removableIdx;
+          const removed = state.inodes.splice(realIdx, 1)[0];
+
+          removed.blocks.forEach(bIdx => {
+            state.flashBlocks[bIdx].status = 'trim';
+            state.flashBlocks[bIdx].label = 'TRIM';
+            state.flashBlocks[bIdx].inodeId = null;
+          });
+
+          l4Detail.innerHTML = `<span class="text-rose-600 dark:text-rose-300 font-bold">[TRIM Executado]</span> Arquivo <strong>${removed.path}</strong> excluído; blocos [${removed.blocks.join(', ')}] marcados para apagamento físico.`;
+          logKernel('HW', `Controlador Flash recebeu TRIM para blocos [${removed.blocks.join(', ')}].`);
+          showToast('Arquivo Excluído & TRIM Enviado', `Blocos [${removed.blocks.join(', ')}] prontos para coleta de lixo.`, 'warn');
+        } else {
+          l4Detail.innerHTML = `<span class="text-slate-500 dark:text-slate-400">Apenas arquivos protegidos do sistema restam no dispositivo.</span>`;
+        }
+      }
+
+      renderFlashGrid();
+      renderInodeTable();
+    }
+
+    function fillStorageStress() {
+      let filled = 0;
+      state.flashBlocks.forEach(b => {
+        if (b.status === 'free' && filled < 14) {
+          b.status = 'active';
+          b.label = 'MEDIA';
+          b.inodeId = 199;
+          b.wearCycles += 1;
+          filled++;
+        }
+      });
+      renderFlashGrid();
+      logKernel('WARN', 'Simulação de estresse: Grande volume de vídeos/fotos ocupou a memória Flash.');
+      showToast('Armazenamento Quase Cheio!', 'Tente criar um novo arquivo para ver o erro ENOSPC no VFS.', 'warn');
+    }
+
+    function runTRIMCleanup() {
+      let freed = 0;
+      state.flashBlocks.forEach(b => {
+        if (b.status === 'trim' || b.status === 'journal' || b.inodeId === 199) {
+          b.status = 'free';
+          b.label = 'LIVRE';
+          b.inodeId = null;
+          b.encrypted = false;
+          freed++;
+        }
+      });
+      renderFlashGrid();
+      logKernel('HW', `Garbage Collection + TRIM: ${freed} blocos físicos apagados e devolvidos ao pool livre.`);
+      showToast('Coleta TRIM Concluída!', `${freed} blocos físicos foram reciclados e liberados.`, 'success');
+    }
+
+    // Renderiza o grid visual de 24 blocos da Memória Flash com Tooltips ricos
+    function renderFlashGrid() {
+      const grid = document.getElementById('flashGrid');
+      grid.innerHTML = '';
+
+      let usedCount = 0;
+
+      const statusMeta = {
+        free: {
+          name: 'Bloco Livre (Pool Disponível)',
+          desc: 'Célula Flash apagada e pronta para receber gravações futuras pelo controlador FTL.',
+          tip: 'O Wear Leveling escolhe sempre os blocos livres com menor número de ciclos.'
+        },
+        active: {
+          name: 'Bloco Ativo (Dados Criptografados FBE)',
+          desc: 'Contém bytes válidos de um arquivo ativo apontado por um I-node na tabela do sistema.',
+          tip: 'Não pode ser sobrescrito diretamente no modo Copy-on-Write.'
+        },
+        journal: {
+          name: 'Bloco Journal (Diário EXT4)',
+          desc: 'Armazena metadados e intenção de escrita antes da gravação definitiva para evitar corrupção.',
+          tip: 'Típico do EXT4; gera escrita dupla na memória Flash.'
+        },
+        cow: {
+          name: 'Novo Bloco Copy-on-Write (CoW)',
+          desc: 'Bloco recém-gravado do zero durante uma atualização atômica no APFS ou F2FS.',
+          tip: 'Mantém o bloco antigo intacto até que o ponteiro do I-node seja atualizado.'
+        },
+        trim: {
+          name: 'Bloco Obsoleto (Marcado para TRIM)',
+          desc: 'Contém lixo de um arquivo excluído ou versão antiga de CoW. Aguarda apagamento físico.',
+          tip: 'Clique em "Rodar Coleta TRIM" para reciclar estes blocos.'
+        }
+      };
+
+      state.flashBlocks.forEach(block => {
+        if (block.status !== 'free') usedCount++;
+
+        let styleClasses = 'bg-slate-100 dark:bg-slate-900/90 border-slate-300 dark:border-slate-700/80 text-slate-600 dark:text-slate-400';
+        if (block.status === 'active') styleClasses = 'bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/70 text-emerald-800 dark:text-emerald-200';
+        if (block.status === 'journal') styleClasses = 'bg-amber-500/20 dark:bg-amber-500/25 border-amber-500/80 text-amber-800 dark:text-amber-200';
+        if (block.status === 'cow') styleClasses = 'bg-sky-500/20 dark:bg-sky-500/25 border-sky-500 text-sky-800 dark:text-sky-200';
+        if (block.status === 'trim') styleClasses = 'bg-rose-500/15 dark:bg-rose-500/20 border-rose-500/70 text-rose-800 dark:text-rose-200';
+
+        const selectedRing = state.selectedBlockIndex === block.id ? 'ring-2 ring-slate-900 dark:ring-white scale-105' : '';
+        const meta = statusMeta[block.status];
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => inspectBlock(block.id);
+        btn.setAttribute('data-tt-badge', 'BLOCO FÍSICO NAND');
+        btn.setAttribute('data-tt-title', `Bloco #${String(block.id).padStart(2, '0')} — ${meta.name}`);
+        btn.setAttribute('data-tt-full', `I-node: ${block.inodeId ? '#' + block.inodeId : 'Nenhum'} • Desgaste: ${block.wearCycles} ciclos P/E`);
+        btn.setAttribute('data-tt-desc', meta.desc);
+        btn.setAttribute('data-tt-state', `Criptografia FBE: ${block.encrypted ? 'Ativa (AES-XTS)' : 'Inativa'} | Ciclos: ${block.wearCycles}`);
+        btn.setAttribute('data-tt-tip', meta.tip);
+
+        btn.className = `smart-hover flash-block rounded-lg border p-1.5 flex flex-col items-center justify-center text-center cursor-pointer ${styleClasses} ${selectedRing}`;
+        btn.innerHTML = `
+          <span class="text-[9px] font-mono opacity-75">B${String(block.id).padStart(2, '0')}</span>
+          <span class="text-[10px] font-mono font-bold truncate w-full">${block.label}</span>
+          <span class="text-[8px] font-mono opacity-65">${block.wearCycles}c</span>
+        `;
+        grid.appendChild(btn);
+      });
+
+      const pct = Math.round((usedCount / 24) * 100);
+      document.getElementById('storageUsageText').textContent = `${usedCount} / 24 Blocos (${pct}%)`;
+      const bar = document.getElementById('storageProgressBar');
+      bar.style.width = `${pct}%`;
+      bar.className = pct >= 85
+        ? 'h-full bg-rose-500 transition-all duration-500'
+        : pct >= 65
+          ? 'h-full bg-amber-500 transition-all duration-500'
+          : 'h-full bg-emerald-500 transition-all duration-500';
+    }
+
+    function inspectBlock(blockId) {
+      state.selectedBlockIndex = blockId;
+      renderFlashGrid();
+      const b = state.flashBlocks[blockId];
+      const inspector = document.getElementById('blockInspector');
+
+      const statusNames = {
+        free: 'Livre (Pronto p/ Gravação)',
+        active: 'Ativo (Dados Criptografados FBE)',
+        journal: 'Journal / Log de Transação',
+        cow: 'Novo Bloco Copy-on-Write',
+        trim: 'Obsoleto (Aguardando TRIM)'
+      };
+
+      inspector.innerHTML = `
+        <div>
+          <span class="text-slate-900 dark:text-white font-bold">Bloco Físico #${String(b.id).padStart(2, '0')}</span> •
+          <span class="text-emerald-600 dark:text-emerald-400 font-semibold">${statusNames[b.status]}</span>
+          <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+            I-node vinculado: ${b.inodeId ? '#' + b.inodeId : 'Nenhum'} | Ciclos de Desgaste (P/E): <span class="text-sky-600 dark:text-sky-300 font-semibold">${b.wearCycles} ciclos</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInodeTable() {
+      const tbody = document.getElementById('inodeTableBody');
+      tbody.innerHTML = '';
+
+      state.inodes.forEach(inode => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-100 dark:hover:bg-slate-800/60 transition';
+        tr.innerHTML = `
+          <td class="py-2 px-2.5 text-sky-600 dark:text-sky-400 font-bold">#${inode.id}</td>
+          <td class="py-2 px-2.5 text-slate-800 dark:text-slate-200">
+            <div class="flex items-center gap-1.5">
+              <span>${inode.path}</span>
+              ${inode.cloudSynced ? '<i class="fa-solid fa-cloud text-sky-500" title="Sincronizado na Nuvem"></i>' : ''}
+              ${inode.encrypted ? '<i class="fa-solid fa-lock text-emerald-600 dark:text-emerald-400 text-[9px]" title="Criptografia FBE Ativa"></i>' : ''}
+            </div>
+          </td>
+          <td class="py-2 px-2.5 text-slate-500 dark:text-slate-400">
+            <div>${inode.owner}</div>
+            <div class="text-[9px] text-slate-400 dark:text-slate-500">${inode.perms}</div>
+          </td>
+          <td class="py-2 px-2.5 text-emerald-700 dark:text-emerald-300">[${inode.blocks.map(b => 'B' + b).join(', ')}]</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function logKernel(level, message) {
+      const consoleEl = document.getElementById('kernelConsole');
+      const now = new Date();
+      const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+      const colors = {
+        INFO: 'text-slate-400',
+        OS: 'text-sky-400',
+        USER: 'text-indigo-300',
+        VFS: 'text-cyan-300',
+        FS: 'text-emerald-300',
+        HW: 'text-teal-300',
+        CLOUD: 'text-sky-300',
+        WARN: 'text-amber-400',
+        ERR: 'text-rose-400 font-bold'
+      };
+
+      const line = document.createElement('div');
+      line.className = 'leading-relaxed border-b border-slate-800/80 pb-1';
+      line.innerHTML = `<span class="text-slate-500">[${ts}]</span> <span class="${colors[level] || 'text-slate-300'}">[${level}]</span> <span class="text-slate-200">${message}</span>`;
+
+      consoleEl.appendChild(line);
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function clearLogs() {
+      document.getElementById('kernelConsole').innerHTML = '';
+      logKernel('INFO', 'Buffer de logs do kernel limpo.');
+    }
+
+    function resetSystem() {
+      if (state.isRunning) return;
+      initSystemState();
+      renderFlashGrid();
+      renderInodeTable();
+      clearLogs();
+      logKernel('INFO', 'Dispositivo reiniciado. Tabela de I-nodes e Memória Flash restauradas.');
+      showToast('Sistema Restaurado', 'Estado inicial do dispositivo carregado.', 'success');
+    }
+
+    function showToast(title, msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+
+      const styles = {
+        success: 'bg-white/95 dark:bg-slate-900/95 border-emerald-500/60 text-emerald-700 dark:text-emerald-300',
+        warn: 'bg-white/95 dark:bg-slate-900/95 border-amber-500/60 text-amber-700 dark:text-amber-300',
+        error: 'bg-white/95 dark:bg-slate-900/95 border-rose-500/70 text-rose-700 dark:text-rose-300'
+      };
+
+      const icons = {
+        success: 'fa-circle-check text-emerald-500',
+        warn: 'fa-triangle-exclamation text-amber-500',
+        error: 'fa-shield-virus text-rose-500'
+      };
+
+      toast.className = `pointer-events-auto border rounded-xl p-3 shadow-2xl backdrop-blur-md transition-all duration-300 flex items-start gap-2.5 ${styles[type]}`;
+      toast.innerHTML = `
+        <i class="fa-solid ${icons[type]} mt-0.5"></i>
+        <div class="text-xs">
+          <div class="font-bold text-slate-900 dark:text-white">${title}</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">${msg}</div>
+        </div>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4200);
+    }
+
+    function renderQuiz() {
+      const container = document.getElementById('quizContainer');
+      container.innerHTML = '';
+
+      quizQuestions.forEach((q) => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between';
+
+        let optionsHtml = q.options.map((opt, oIdx) => `
+          <button type="button" onclick="answerQuiz('${q.id}', ${oIdx})" id="${q.id}_opt_${oIdx}"
+            class="w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 transition mb-2">
+            ${opt}
+          </button>
+        `).join('');
+
+        card.innerHTML = `
+          <div>
+            <p class="text-xs font-bold text-slate-900 dark:text-white mb-3 leading-relaxed">${q.question}</p>
+            <div>${optionsHtml}</div>
+          </div>
+          <div id="${q.id}_feedback" class="hidden mt-2 p-2.5 rounded-lg text-[11px] leading-relaxed"></div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function answerQuiz(qId, selectedIdx) {
+      const q = quizQuestions.find(item => item.id === qId);
+      if (!q) return;
+
+      state.quizAnswered[qId] = selectedIdx === q.correct;
+
+      q.options.forEach((_, idx) => {
+        const btn = document.getElementById(`${qId}_opt_${idx}`);
+        btn.disabled = true;
+        btn.classList.remove('hover:bg-slate-100', 'dark:hover:bg-slate-800');
+        if (idx === q.correct) {
+          btn.className = 'w-full text-left p-2.5 rounded-lg border border-emerald-500 bg-emerald-500/15 text-xs text-emerald-800 dark:text-emerald-200 font-semibold mb-2';
+        } else if (idx === selectedIdx) {
+          btn.className = 'w-full text-left p-2.5 rounded-lg border border-rose-500 bg-rose-500/15 text-xs text-rose-800 dark:text-rose-200 mb-2';
+        } else {
+          btn.className = 'w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/50 dark:bg-slate-900/40 text-xs text-slate-400 dark:text-slate-500 mb-2';
+        }
+      });
+
+      const fb = document.getElementById(`${qId}_feedback`);
+      fb.classList.remove('hidden');
+      if (selectedIdx === q.correct) {
+        fb.className = 'mt-2 p-2.5 rounded-lg text-[11px] leading-relaxed bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300';
+        fb.innerHTML = `<i class="fa-solid fa-check-circle mr-1"></i> ${q.explanation}`;
+      } else {
+        fb.className = 'mt-2 p-2.5 rounded-lg text-[11px] leading-relaxed bg-rose-500/15 border border-rose-500/30 text-rose-800 dark:text-rose-300';
+        fb.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1"></i> Resposta incorreta. ${q.explanation}`;
+      }
+
+      const score = Object.values(state.quizAnswered).filter(Boolean).length;
+      document.getElementById('quizScoreBadge').textContent = `Pontuação: ${score} / ${quizQuestions.length}`;
+    }
+  </script>
+</body>
+</html>
